@@ -22,7 +22,25 @@ import {
   RocketIcon,
   BanIcon,
   UploadIcon,
+  CalendarIcon,
+  ClockIcon,
+  CopyIcon,
+  TrashIcon,
+  DownloadIcon,
+  ZapIcon,
 } from './icons';
+import {
+  loadScheduledMeetings,
+  createScheduledMeeting,
+  deleteScheduledMeeting,
+  buildMeetingInviteUrl,
+  formatMeetingDateTime,
+  getDefaultScheduleSlot,
+  getMeetingTimingStatus,
+  buildGoogleCalendarUrl,
+  downloadMeetingIcs,
+  buildInviteSummary,
+} from './meetingSchedule';
 import './VideoCall.css';
 
 function formatCallDuration(totalSeconds) {
@@ -253,6 +271,8 @@ function VideoCall({ inline = false }) {
     joinError,
     isMicMuted,
     isCameraOff,
+    hasMic,
+    hasCamera,
     isScreenSharing,
     remoteParticipants,
     participantsMeta,
@@ -269,7 +289,6 @@ function VideoCall({ inline = false }) {
     selectedMicId,
     selectedSpeakerId,
     isLoadingDevices,
-    deviceError,
     loadDevices,
     switchCamera,
     switchMicrophone,
@@ -292,6 +311,15 @@ function VideoCall({ inline = false }) {
   const [copiedLink, setCopiedLink] = useState(false);
   const [chatInput, setChatInput] = useState('');
   const [unreadChatCount, setUnreadChatCount] = useState(0);
+  const [scheduledMeetings, setScheduledMeetings] = useState(() => loadScheduledMeetings());
+  const [showScheduleModal, setShowScheduleModal] = useState(false);
+  const [createdMeeting, setCreatedMeeting] = useState(null);
+  const [scheduleForm, setScheduleForm] = useState(() => {
+    const slot = getDefaultScheduleSlot();
+    return { title: '', date: slot.date, time: slot.time, durationMinutes: 30, notes: '' };
+  });
+  const [copiedScheduleId, setCopiedScheduleId] = useState(null);
+  const [copiedInviteSummary, setCopiedInviteSummary] = useState(false);
   const chatScrollRef = useRef(null);
   const prevChatLenRef = useRef(0);
 
@@ -413,6 +441,51 @@ function VideoCall({ inline = false }) {
     setSearchParams({ room: code });
   };
 
+  const handleJoinScheduledMeeting = (code) => {
+    const joinedCode = startCall(code);
+    setShowScheduleModal(false);
+    setCreatedMeeting(null);
+    setSearchParams({ room: joinedCode });
+  };
+
+  const openScheduleModal = () => {
+    const slot = getDefaultScheduleSlot();
+    setScheduleForm({ title: '', date: slot.date, time: slot.time, durationMinutes: 30, notes: '' });
+    setCreatedMeeting(null);
+    setCopiedInviteSummary(false);
+    setShowScheduleModal(true);
+  };
+
+  const closeScheduleModal = () => {
+    setShowScheduleModal(false);
+    setCreatedMeeting(null);
+    setCopiedInviteSummary(false);
+  };
+
+  const handleCreateScheduledMeeting = (e) => {
+    e.preventDefault();
+    if (!scheduleForm.date || !scheduleForm.time) return;
+    const { meeting, meetings } = createScheduledMeeting(scheduleForm);
+    setScheduledMeetings(meetings);
+    setCreatedMeeting(meeting);
+  };
+
+  const handleDeleteScheduledMeeting = (id) => {
+    setScheduledMeetings(deleteScheduledMeeting(id));
+  };
+
+  const handleCopyScheduledLink = (meeting) => {
+    navigator.clipboard?.writeText(buildMeetingInviteUrl(meeting)).catch(() => {});
+    setCopiedScheduleId(meeting.id);
+    setTimeout(() => setCopiedScheduleId((prev) => (prev === meeting.id ? null : prev)), 2000);
+  };
+
+  const handleCopyInviteDetails = (meeting) => {
+    navigator.clipboard?.writeText(buildInviteSummary(meeting)).catch(() => {});
+    setCopiedInviteSummary(true);
+    setTimeout(() => setCopiedInviteSummary(false), 2500);
+  };
+
   const handleJoinCall = (e) => {
     e.preventDefault();
     if (!roomCodeInput.trim()) return;
@@ -436,6 +509,8 @@ function VideoCall({ inline = false }) {
   };
 
   const inviteRoomCode = searchParams.get('room');
+  const inviteTitle = searchParams.get('title');
+  const inviteAt = searchParams.get('at');
   const totalParticipants = remoteParticipants.length + 1;
 
   // The host's own presence entry carries `startedAt` (see CallRoomManager) — everyone reads it
@@ -452,7 +527,7 @@ function VideoCall({ inline = false }) {
   const callDurationSec = callStartedAt ? Math.max(0, Math.floor((now - callStartedAt) / 1000)) : 0;
 
   // While someone is sharing their screen, give the share the full main area at its real aspect
-  // ratio and move all other participants into a vertical left sidebar (horizontal bottom strip on
+  // ratio and move all other participants into a vertical right sidebar (horizontal bottom strip on
   // narrow mobile screens), the way Zoom/Meet present a screen share.
   const screenSharingRemote = remoteParticipants.find((p) => p.isScreenSharing);
   const isSpotlight = isScreenSharing || !!screenSharingRemote;
@@ -483,36 +558,44 @@ function VideoCall({ inline = false }) {
             {/* Live preview — exactly what everyone else will see the moment you join, the same
                 way Meet's own "ready to join?" screen works, rather than a bare device-name list. */}
             <div className="vc-lobby-preview-col">
-              <LocalTile
-                className="vc-lobby-preview-tile"
-                registerLocalVideoEl={registerLocalVideoEl}
-                userName={userName || 'You'}
-                isHost={false}
-                isMicMuted={isMicMuted}
-                isCameraOff={isCameraOff}
-                isScreenSharing={false}
-                isSpeaking={false}
-              />
-              <div className="vc-lobby-preview-controls">
-                <button
-                  type="button"
-                  className={`vc-control-btn ${isMicMuted ? 'off' : ''}`}
-                  onClick={toggleMic}
-                  title={isMicMuted ? 'Unmute mic' : 'Mute mic'}
-                >
-                  {isMicMuted ? <MicOffIcon /> : <MicIcon />}
-                </button>
-                <button
-                  type="button"
-                  className={`vc-control-btn ${isCameraOff ? 'off' : ''}`}
-                  onClick={toggleCamera}
-                  title={isCameraOff ? 'Turn camera on' : 'Turn camera off'}
-                >
-                  {isCameraOff ? <CameraOffIcon /> : <CameraIcon />}
-                </button>
+              <div className="vc-preview-stage">
+                <LocalTile
+                  className="vc-lobby-preview-tile"
+                  registerLocalVideoEl={registerLocalVideoEl}
+                  userName={userName || 'You'}
+                  isHost={false}
+                  isMicMuted={isMicMuted}
+                  isCameraOff={isCameraOff}
+                  isScreenSharing={false}
+                  isSpeaking={false}
+                />
+                <div className="vc-lobby-preview-controls">
+                  <button
+                    type="button"
+                    className={`vc-control-btn ${isMicMuted || !hasMic ? 'off' : ''}`}
+                    onClick={toggleMic}
+                    disabled={!hasMic}
+                    title={!hasMic ? 'Microphone unavailable' : isMicMuted ? 'Unmute mic' : 'Mute mic'}
+                  >
+                    {isMicMuted || !hasMic ? <MicOffIcon size={18} /> : <MicIcon size={18} />}
+                  </button>
+                  <button
+                    type="button"
+                    className={`vc-control-btn ${isCameraOff || !hasCamera ? 'off' : ''}`}
+                    onClick={toggleCamera}
+                    disabled={!hasCamera}
+                    title={!hasCamera ? 'Camera unavailable' : isCameraOff ? 'Turn camera on' : 'Turn camera off'}
+                  >
+                    {isCameraOff || !hasCamera ? <CameraOffIcon size={18} /> : <CameraIcon size={18} />}
+                  </button>
+                </div>
               </div>
 
-              {deviceError && <div className="vc-error-banner">{deviceError}</div>}
+              <VirtualBackgroundPicker
+                virtualBackground={virtualBackground}
+                onBgChange={handleBgChange}
+                onCustomBgUpload={handleCustomBgUpload}
+              />
 
               <DeviceSelectFields
                 devices={devices}
@@ -530,15 +613,21 @@ function VideoCall({ inline = false }) {
             </div>
 
             <div className="vc-lobby-options-col">
-              <h2>Start a Meeting</h2>
+              <div className="vc-lobby-eyebrow">
+                <SparklesIcon size={13} />
+                <span>{inviteRoomCode ? 'Meeting Invite' : 'Instant Browser Meetings'}</span>
+              </div>
+              <h2>{inviteRoomCode ? 'Ready to join?' : 'Video calls made simple'}</h2>
               <p className="vc-lobby-intro">
                 {inviteRoomCode
-                  ? `You're joining Meeting #${inviteRoomCode} from an invite link.`
-                  : "Start a new meeting and share the link, or join one you've been invited to."}
+                  ? inviteTitle
+                    ? `You're invited to "${inviteTitle}"${inviteAt ? ` · ${formatMeetingDateTime(inviteAt)}` : ''} (#${inviteRoomCode}).`
+                    : `You're joining Meeting #${inviteRoomCode} from an invite link.`
+                  : 'Start an instant room, schedule a meeting for later, or jump straight in with a code.'}
               </p>
 
-              <div className="vc-form-group">
-                <label>Your Name</label>
+              <div className="vc-form-group vc-name-field">
+                <label>Your Display Name</label>
                 <input
                   type="text"
                   className="vc-text-input"
@@ -548,34 +637,57 @@ function VideoCall({ inline = false }) {
                 />
               </div>
 
-              <VirtualBackgroundPicker
-                virtualBackground={virtualBackground}
-                onBgChange={handleBgChange}
-                onCustomBgUpload={handleCustomBgUpload}
-              />
-
               {joinError && <div className="vc-error-banner">{joinError}</div>}
 
-              <div className={`vc-lobby-choices ${inviteRoomCode ? 'single-choice' : ''}`}>
-                {!inviteRoomCode && (
-                  <div className="vc-choice-card">
-                    <h4 className="vc-card-title-icon"><SparklesIcon size={16} /> Start a New Meeting</h4>
-                    <p>You'll get a shareable link — anyone who opens it can join instantly.</p>
+              {!inviteRoomCode ? (
+                <div className="vc-action-hub">
+                  <div className="vc-primary-actions-row">
                     <button
                       type="button"
-                      className="vc-btn-primary full-width vc-btn-with-icon"
+                      className="vc-btn-primary vc-btn-lg vc-btn-with-icon"
                       onClick={handleStartCall}
                       disabled={isJoining}
                     >
-                      {isJoining ? 'Starting…' : <><CameraIcon size={16} /> Start Meeting</>}
+                      {isJoining ? 'Starting…' : <><ZapIcon size={16} /> Instant Meeting</>}
+                    </button>
+                    <button
+                      type="button"
+                      className="vc-btn-secondary vc-btn-lg vc-btn-with-icon"
+                      onClick={openScheduleModal}
+                      disabled={isJoining}
+                    >
+                      <CalendarIcon size={16} /> Schedule
                     </button>
                   </div>
-                )}
 
-                <div className="vc-choice-card">
-                  <h4 className="vc-card-title-icon"><RocketIcon size={16} /> Join a Meeting</h4>
-                  <p>Enter the meeting code shared with you (e.g. MEET-4820):</p>
-                  <form className="vc-join-input-row" onSubmit={handleJoinCall}>
+                  <div className="vc-or-divider">
+                    <span>or join with a code</span>
+                  </div>
+
+                  <form className="vc-join-inline-form" onSubmit={handleJoinCall}>
+                    <input
+                      type="text"
+                      className="vc-text-input uppercase"
+                      placeholder="Enter code (e.g. MEET-4820)"
+                      value={roomCodeInput}
+                      onChange={(e) => setRoomCodeInput(e.target.value)}
+                    />
+                    <button
+                      type="submit"
+                      className="vc-btn-accent vc-btn-with-icon"
+                      disabled={!roomCodeInput.trim() || isJoining}
+                    >
+                      <RocketIcon size={15} /> {isJoining ? 'Joining…' : 'Join'}
+                    </button>
+                  </form>
+                </div>
+              ) : (
+                <div className="vc-invite-join-card">
+                  <div className="vc-invite-code-row">
+                    <span className="vc-invite-code-label">Room Code</span>
+                    <span className="vc-scheduled-code">{inviteRoomCode}</span>
+                  </div>
+                  <form className="vc-join-inline-form" onSubmit={handleJoinCall}>
                     <input
                       type="text"
                       className="vc-text-input uppercase"
@@ -583,14 +695,245 @@ function VideoCall({ inline = false }) {
                       value={roomCodeInput}
                       onChange={(e) => setRoomCodeInput(e.target.value)}
                     />
-                    <button type="submit" className="vc-btn-accent" disabled={!roomCodeInput.trim() || isJoining}>
-                      {isJoining ? 'Joining…' : 'Join Meeting'}
+                    <button
+                      type="submit"
+                      className="vc-btn-primary vc-btn-with-icon"
+                      disabled={!roomCodeInput.trim() || isJoining}
+                    >
+                      <CameraIcon size={16} /> {isJoining ? 'Joining…' : 'Join Meeting'}
                     </button>
                   </form>
                 </div>
+              )}
+
+              <div className="vc-lobby-perks">
+                <span>HD Video &amp; Audio</span>
+                <span>•</span>
+                <span>Screen Sharing</span>
+                <span>•</span>
+                <span>In-Call Chat</span>
               </div>
             </div>
+
+            {!inviteRoomCode && scheduledMeetings.length > 0 && (
+              <div className="vc-scheduled-section">
+                <div className="vc-scheduled-header">
+                  <h4><CalendarIcon size={15} /> Scheduled Meetings ({scheduledMeetings.length})</h4>
+                  <button type="button" className="vc-btn-link" onClick={openScheduleModal}>
+                    + Schedule another
+                  </button>
+                </div>
+                <div className="vc-scheduled-list">
+                  {scheduledMeetings.map((meeting) => {
+                    const status = getMeetingTimingStatus(meeting.scheduledAt, meeting.durationMinutes);
+                    return (
+                      <div key={meeting.id} className={`vc-scheduled-item status-${status}`}>
+                        <div className="vc-scheduled-info">
+                          <div className="vc-scheduled-title-row">
+                            <span className="vc-scheduled-title">{meeting.title}</span>
+                            <span className={`vc-status-pill ${status}`}>
+                              {status === 'live' ? 'Live now' : status === 'soon' ? 'Starting soon' : status === 'past' ? 'Past' : 'Upcoming'}
+                            </span>
+                          </div>
+                          <div className="vc-scheduled-meta">
+                            <span><ClockIcon size={12} /> {formatMeetingDateTime(meeting.scheduledAt)} ({meeting.durationMinutes} min)</span>
+                            <span className="vc-scheduled-code">{meeting.code}</span>
+                          </div>
+                        </div>
+                        <div className="vc-scheduled-actions">
+                          <button
+                            type="button"
+                            className="vc-btn-primary vc-btn-sm"
+                            onClick={() => handleJoinScheduledMeeting(meeting.code)}
+                            disabled={isJoining}
+                          >
+                            Join
+                          </button>
+                          <button
+                            type="button"
+                            className="vc-btn-icon-sm"
+                            onClick={() => handleCopyScheduledLink(meeting)}
+                            title={copiedScheduleId === meeting.id ? 'Copied!' : 'Copy invite link'}
+                          >
+                            {copiedScheduleId === meeting.id ? <CheckIcon size={14} /> : <CopyIcon size={14} />}
+                          </button>
+                          <button
+                            type="button"
+                            className="vc-btn-icon-sm"
+                            onClick={() => downloadMeetingIcs(meeting)}
+                            title="Download calendar invite (.ics)"
+                          >
+                            <DownloadIcon size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="vc-btn-icon-sm danger"
+                            onClick={() => handleDeleteScheduledMeeting(meeting.id)}
+                            title="Delete scheduled meeting"
+                          >
+                            <TrashIcon size={14} />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
+
+          {showScheduleModal && (
+            <div className="vc-modal-backdrop" onClick={closeScheduleModal}>
+              <div className="vc-modal-card vc-schedule-modal" onClick={(e) => e.stopPropagation()}>
+                <div className="vc-modal-header">
+                  <h3>
+                    <CalendarIcon size={16} /> {createdMeeting ? 'Meeting Scheduled' : 'Schedule a Meeting'}
+                  </h3>
+                  <button type="button" className="vc-modal-close" onClick={closeScheduleModal}>
+                    <XIcon size={14} />
+                  </button>
+                </div>
+
+                {!createdMeeting ? (
+                  <form className="vc-modal-body" onSubmit={handleCreateScheduledMeeting}>
+                    <div className="vc-form-group">
+                      <label>Meeting Title</label>
+                      <input
+                        type="text"
+                        className="vc-text-input"
+                        placeholder="e.g. Sprint Planning"
+                        value={scheduleForm.title}
+                        onChange={(e) => setScheduleForm((f) => ({ ...f, title: e.target.value }))}
+                        autoFocus
+                      />
+                    </div>
+
+                    <div className="vc-schedule-row">
+                      <div className="vc-form-group">
+                        <label>Date</label>
+                        <input
+                          type="date"
+                          className="vc-text-input"
+                          value={scheduleForm.date}
+                          onChange={(e) => setScheduleForm((f) => ({ ...f, date: e.target.value }))}
+                          required
+                        />
+                      </div>
+                      <div className="vc-form-group">
+                        <label>Time</label>
+                        <input
+                          type="time"
+                          className="vc-text-input"
+                          value={scheduleForm.time}
+                          onChange={(e) => setScheduleForm((f) => ({ ...f, time: e.target.value }))}
+                          required
+                        />
+                      </div>
+                    </div>
+
+                    <div className="vc-form-group">
+                      <label>Duration</label>
+                      <select
+                        className="vc-text-input"
+                        value={scheduleForm.durationMinutes}
+                        onChange={(e) => setScheduleForm((f) => ({ ...f, durationMinutes: Number(e.target.value) }))}
+                      >
+                        <option value={15}>15 minutes</option>
+                        <option value={30}>30 minutes</option>
+                        <option value={45}>45 minutes</option>
+                        <option value={60}>1 hour</option>
+                        <option value={90}>1 hour 30 minutes</option>
+                        <option value={120}>2 hours</option>
+                      </select>
+                    </div>
+
+                    <div className="vc-form-group">
+                      <label>Notes / Agenda (Optional)</label>
+                      <textarea
+                        className="vc-text-input vc-textarea"
+                        rows={3}
+                        placeholder="Add meeting agenda or notes..."
+                        value={scheduleForm.notes}
+                        onChange={(e) => setScheduleForm((f) => ({ ...f, notes: e.target.value }))}
+                      />
+                    </div>
+
+                    <div className="vc-modal-actions-inline">
+                      <button type="button" className="vc-btn-secondary" onClick={closeScheduleModal}>
+                        Cancel
+                      </button>
+                      <button type="submit" className="vc-btn-primary vc-btn-with-icon">
+                        <CalendarIcon size={15} /> Create Scheduled Meeting
+                      </button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="vc-modal-body">
+                    <div className="vc-schedule-confirm">
+                      <div className="vc-schedule-confirm-title">{createdMeeting.title}</div>
+                      <div className="vc-scheduled-meta">
+                        <span><ClockIcon size={13} /> {formatMeetingDateTime(createdMeeting.scheduledAt)} ({createdMeeting.durationMinutes} min)</span>
+                        <span className="vc-scheduled-code">{createdMeeting.code}</span>
+                      </div>
+                      <div className="vc-invite-link-box">
+                        <input
+                          type="text"
+                          className="vc-text-input"
+                          readOnly
+                          value={buildMeetingInviteUrl(createdMeeting)}
+                        />
+                        <button
+                          type="button"
+                          className="vc-btn-accent vc-btn-sm vc-btn-with-icon"
+                          onClick={() => handleCopyScheduledLink(createdMeeting)}
+                        >
+                          {copiedScheduleId === createdMeeting.id ? <><CheckIcon size={14} /> Copied</> : <><CopyIcon size={14} /> Copy</>}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="vc-schedule-share-grid">
+                      <button
+                        type="button"
+                        className="vc-btn-secondary vc-btn-with-icon"
+                        onClick={() => handleCopyInviteDetails(createdMeeting)}
+                      >
+                        {copiedInviteSummary ? <><CheckIcon size={14} /> Invite Copied</> : <><CopyIcon size={14} /> Copy Full Invite</>}
+                      </button>
+                      <button
+                        type="button"
+                        className="vc-btn-secondary vc-btn-with-icon"
+                        onClick={() => downloadMeetingIcs(createdMeeting)}
+                      >
+                        <DownloadIcon size={14} /> Download .ics
+                      </button>
+                      <a
+                        className="vc-btn-secondary vc-btn-with-icon vc-link-btn"
+                        href={buildGoogleCalendarUrl(createdMeeting)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                      >
+                        <CalendarIcon size={14} /> Google Calendar
+                      </a>
+                    </div>
+
+                    <div className="vc-modal-actions-inline">
+                      <button type="button" className="vc-btn-secondary" onClick={closeScheduleModal}>
+                        Done
+                      </button>
+                      <button
+                        type="button"
+                        className="vc-btn-primary vc-btn-with-icon"
+                        onClick={() => handleJoinScheduledMeeting(createdMeeting.code)}
+                      >
+                        <CameraIcon size={15} /> Start Now
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       );
     }
@@ -652,11 +995,12 @@ function VideoCall({ inline = false }) {
         <div className="vc-mini-call-controls">
           <button
             type="button"
-            className={`vc-control-btn small ${isMicMuted ? 'off' : ''}`}
+            className={`vc-control-btn small ${isMicMuted || !hasMic ? 'off' : ''}`}
             onClick={toggleMic}
-            title={isMicMuted ? 'Unmute mic' : 'Mute mic'}
+            disabled={!hasMic}
+            title={!hasMic ? 'Microphone unavailable' : isMicMuted ? 'Unmute mic' : 'Mute mic'}
           >
-            {isMicMuted ? <MicOffIcon size={14} /> : <MicIcon size={14} />}
+            {isMicMuted || !hasMic ? <MicOffIcon size={14} /> : <MicIcon size={14} />}
           </button>
           <button type="button" className="vc-control-btn small vc-leave-btn" onClick={handleLeave} title="Leave meeting">
             <PhoneIcon size={14} />
@@ -715,6 +1059,27 @@ function VideoCall({ inline = false }) {
 
         {isSpotlight ? (
           <div className="vc-video-grid vc-grid-spotlight">
+            <div className="vc-spotlight-main">
+              {isScreenSharing ? (
+                <LocalTile
+                  className="vc-spotlight-screen"
+                  registerLocalVideoEl={registerLocalVideoEl}
+                  userName={userName}
+                  isHost={isHost}
+                  isMicMuted={isMicMuted}
+                  isCameraOff={isCameraOff}
+                  isScreenSharing={isScreenSharing}
+                  isSpeaking={speakingUid === Number(localUid) && !isMicMuted}
+                  onClick={openParticipantsPanel}
+                />
+              ) : (
+                <RemoteTile
+                  user={screenSharingRemote}
+                  isSpeaking={speakingUid === Number(screenSharingRemote.uid) && screenSharingRemote.hasAudio}
+                  onClick={openParticipantsPanel}
+                />
+              )}
+            </div>
             {hasStripParticipants && (
               <div className="vc-spotlight-strip">
                 {!isScreenSharing && (
@@ -741,27 +1106,6 @@ function VideoCall({ inline = false }) {
                 ))}
               </div>
             )}
-            <div className="vc-spotlight-main">
-              {isScreenSharing ? (
-                <LocalTile
-                  className="vc-spotlight-screen"
-                  registerLocalVideoEl={registerLocalVideoEl}
-                  userName={userName}
-                  isHost={isHost}
-                  isMicMuted={isMicMuted}
-                  isCameraOff={isCameraOff}
-                  isScreenSharing={isScreenSharing}
-                  isSpeaking={speakingUid === Number(localUid) && !isMicMuted}
-                  onClick={openParticipantsPanel}
-                />
-              ) : (
-                <RemoteTile
-                  user={screenSharingRemote}
-                  isSpeaking={speakingUid === Number(screenSharingRemote.uid) && screenSharingRemote.hasAudio}
-                  onClick={openParticipantsPanel}
-                />
-              )}
-            </div>
           </div>
         ) : (
           <div
@@ -801,19 +1145,21 @@ function VideoCall({ inline = false }) {
         <div className="vc-controls-bar">
           <button
             type="button"
-            className={`vc-control-btn ${isMicMuted ? 'off' : ''}`}
+            className={`vc-control-btn ${isMicMuted || !hasMic ? 'off' : ''}`}
             onClick={toggleMic}
-            title={isMicMuted ? 'Unmute mic' : 'Mute mic'}
+            disabled={!hasMic}
+            title={!hasMic ? 'Microphone unavailable' : isMicMuted ? 'Unmute mic' : 'Mute mic'}
           >
-            {isMicMuted ? <MicOffIcon /> : <MicIcon />}
+            {isMicMuted || !hasMic ? <MicOffIcon /> : <MicIcon />}
           </button>
           <button
             type="button"
-            className={`vc-control-btn ${isCameraOff ? 'off' : ''}`}
+            className={`vc-control-btn ${isCameraOff || !hasCamera ? 'off' : ''}`}
             onClick={toggleCamera}
-            title={isCameraOff ? 'Turn camera on' : 'Turn camera off'}
+            disabled={!hasCamera}
+            title={!hasCamera ? 'Camera unavailable' : isCameraOff ? 'Turn camera on' : 'Turn camera off'}
           >
-            {isCameraOff ? <CameraOffIcon /> : <CameraIcon />}
+            {isCameraOff || !hasCamera ? <CameraOffIcon /> : <CameraIcon />}
           </button>
           <button
             type="button"
@@ -939,7 +1285,6 @@ function VideoCall({ inline = false }) {
               </button>
             </div>
             <div className="vc-modal-body">
-              {deviceError && <div className="vc-error-banner">{deviceError}</div>}
               <DeviceSelectFields
                 devices={devices}
                 selectedCameraId={selectedCameraId}

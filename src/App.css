@@ -1,5 +1,6 @@
 /* Dark Theme (default) & Design Tokens */
 :root {
+  color-scheme: dark;
   --bg-primary: #0a0c10;
   --bg-surface: #12151e;
   --bg-panel: #171b26;
@@ -21,6 +22,7 @@
 }
 
 [data-theme='light'] {
+  color-scheme: light;
   --bg-primary: #f8fafc;
   --bg-surface: #ffffff;
   --bg-panel: #f1f5f9;
@@ -42,6 +44,7 @@
 }
 
 [data-theme='dracula'] {
+  color-scheme: dark;
   --bg-primary: #0d0b14;
   --bg-surface: #17131f;
   --bg-panel: #1e1828;
@@ -63,6 +66,7 @@
 }
 
 [data-theme='sepia'] {
+  color-scheme: light;
   --bg-primary: #f4ecd8;
   --bg-surface: #fbf3e3;
   --bg-panel: #eee0c4;

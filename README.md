@@ -3,9 +3,9 @@
 Standalone browser-based video meeting app powered by **Agora RTC** and **Supabase Realtime** (optional presence/chat fallback via `BroadcastChannel`).
 
 ## Features
-- Instant meetings with shareable invite links (`/?room=MEET-XXXX`)
+- Instant meetings & scheduled meetings (with shareable links, `.ics` download, and Google Calendar export)
 - Multi-participant video & audio calls
-- Full-screen screen sharing with participants stacked neatly in the left sidebar
+- Full-screen screen sharing with participants stacked neatly in the right sidebar
 - Virtual backgrounds (blur, preset images, or custom upload)
 - In-call chat & participant list
 - Device switcher (camera, microphone, speaker)

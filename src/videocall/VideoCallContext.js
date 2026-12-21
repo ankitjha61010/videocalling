@@ -11,6 +11,11 @@ try {
   console.warn('[videocall] VirtualBackgroundExtension register failed', e);
 }
 
+const SPEAK_ON_THRESHOLD = 12;
+const SPEAK_OFF_THRESHOLD = 6;
+const SPEAK_HOLD_MS = 1100;
+const SPEAK_SWITCH_MARGIN = 6;
+
 const VideoCallContext = createContext(null);
 
 function randomChannelCode() {
@@ -164,6 +169,7 @@ export function VideoCallProvider({ children }) {
   // Stable per-tab numeric uid — Agora requires a 32-bit unsigned int, and the token requested
   // for a join must be minted for this exact uid.
   const [localUid] = useState(() => Math.floor(1000 + Math.random() * 1e8));
+  const localUidRef = useRef(localUid);
 
   const [channelName, setChannelName] = useState(null);
   const [isHost, setIsHost] = useState(false);
@@ -172,10 +178,19 @@ export function VideoCallProvider({ children }) {
   const [joinError, setJoinError] = useState('');
   const [isMicMuted, setIsMicMuted] = useState(false);
   const [isCameraOff, setIsCameraOff] = useState(false);
+  const [hasMic, setHasMic] = useState(true);
+  const [hasCamera, setHasCamera] = useState(true);
   const [isScreenSharing, setIsScreenSharing] = useState(false);
   const [remoteUsers, setRemoteUsers] = useState([]);
   const [participantsMeta, setParticipantsMeta] = useState([]);
   const [speakingUid, setSpeakingUid] = useState(null);
+  const speakingUidRef = useRef(null);
+  const speakingLevelRef = useRef(0);
+  const speakingClearTimerRef = useRef(null);
+  const isMicMutedRef = useRef(false);
+  useEffect(() => {
+    isMicMutedRef.current = isMicMuted;
+  }, [isMicMuted]);
   const [chatMessages, setChatMessages] = useState([]);
   // Mobile browsers (iOS Safari, Chrome on Android) block audio playback that isn't triggered by
   // a user gesture — a remote peer's mic audio arrives async via the SDK's own "user-published"
@@ -272,37 +287,40 @@ export function VideoCallProvider({ children }) {
         const { audioTrack, videoTrack, audioError, videoError } = await createLocalTracks(micId, cameraId);
         localAudioTrackRef.current = audioTrack;
         localVideoTrackRef.current = videoTrack;
+        if (audioTrack) {
+          setHasMic(true);
+        } else {
+          setHasMic(false);
+          setIsMicMuted(true);
+        }
+
         if (videoTrack) {
+          setHasCamera(true);
           if (localVideoElRef.current) {
             try {
               videoTrack.play(localVideoElRef.current);
             } catch {}
           }
         } else {
+          setHasCamera(false);
           setIsCameraOff(true);
         }
 
-        // Surface the mic failure first/louder — being unable to speak is worse than being unable
-        // to be seen, and a permission-shaped error gets an actionable message pointing at the
-        // browser's own mic permission UI rather than the SDK's raw error text.
+        // Keep device failures out of the UI banner — the disabled red mic/camera icons already
+        // signal missing or blocked hardware without exposing raw Agora errors to users.
         if (audioError) {
-          const isPermissionIssue = /permission|denied|notallowed/i.test(
-            audioError.name || audioError.message || ''
-          );
-          setDeviceError(
-            isPermissionIssue
-              ? 'Microphone access is blocked. Check your browser/site settings and allow microphone permission for this page, then reload.'
-              : audioError.message || 'Could not access your microphone.'
-          );
-        } else if (videoError) {
-          setDeviceError((videoError.message || 'Could not access your camera') + ' — continuing with camera off.');
+          console.warn('[videocall] microphone unavailable:', audioError);
         }
+        if (videoError) {
+          console.warn('[videocall] camera unavailable:', videoError);
+        }
+        setDeviceError('');
       }
     } catch (err) {
+      console.warn('[videocall] loadDevices error:', err);
+      setHasCamera(false);
       setIsCameraOff(true);
-      setDeviceError(
-        err.message || 'Could not access your camera/microphone — check your browser permissions.'
-      );
+      setDeviceError('');
     } finally {
       setIsLoadingDevices(false);
     }
@@ -420,6 +438,15 @@ export function VideoCallProvider({ children }) {
 
     client.on('user-left', (user) => {
       removeRemoteUser(user.uid);
+      if (Number(speakingUidRef.current) === Number(user.uid)) {
+        if (speakingClearTimerRef.current) {
+          clearTimeout(speakingClearTimerRef.current);
+          speakingClearTimerRef.current = null;
+        }
+        speakingUidRef.current = null;
+        speakingLevelRef.current = 0;
+        setSpeakingUid(null);
+      }
     });
 
     // Fires for a REMOTE peer calling setEnabled() on their own camera track (see toggleCamera
@@ -430,12 +457,61 @@ export function VideoCallProvider({ children }) {
       if (msg === 'enable-local-video') updateRemoteUser(uid, { hasVideo: true });
     });
 
-    // Active-speaker highlight — reports every participant's volume (including the local user)
-    // roughly twice a second once enabled.
+    // Active-speaker highlight with hysteresis + hold timer so natural pauses between words
+    // don't cause the speaking border to blink on and off every ~200ms SDK tick.
     client.enableAudioVolumeIndicator();
     client.on('volume-indicator', (volumes) => {
-      const loudest = volumes.reduce((max, v) => (v.level > (max?.level || 0) ? v : max), null);
-      setSpeakingUid(loudest && loudest.level > 5 ? Number(loudest.uid) : null);
+      const normalized = volumes
+        .map((v) => ({
+          uid: Number(v.uid) === 0 ? Number(localUidRef.current) : Number(v.uid),
+          level: v.level || 0,
+        }))
+        .filter((v) => !(v.uid === Number(localUidRef.current) && isMicMutedRef.current));
+
+      const currentUid = speakingUidRef.current;
+      const loudest = normalized.reduce((max, v) => (v.level > (max?.level || 0) ? v : max), null);
+      const currentEntry = currentUid !== null ? normalized.find((v) => v.uid === currentUid) : null;
+      const currentLevel = currentEntry?.level || 0;
+
+      const setActiveSpeaker = (uid, level) => {
+        if (speakingClearTimerRef.current) {
+          clearTimeout(speakingClearTimerRef.current);
+          speakingClearTimerRef.current = null;
+        }
+        speakingLevelRef.current = level;
+        if (speakingUidRef.current !== uid) {
+          speakingUidRef.current = uid;
+          setSpeakingUid(uid);
+        }
+      };
+
+      if (currentUid !== null && currentLevel >= SPEAK_OFF_THRESHOLD) {
+        if (
+          loudest &&
+          loudest.uid !== currentUid &&
+          loudest.level >= SPEAK_ON_THRESHOLD &&
+          loudest.level >= currentLevel + SPEAK_SWITCH_MARGIN
+        ) {
+          setActiveSpeaker(loudest.uid, loudest.level);
+        } else {
+          setActiveSpeaker(currentUid, currentLevel);
+        }
+        return;
+      }
+
+      if (loudest && loudest.level >= SPEAK_ON_THRESHOLD) {
+        setActiveSpeaker(loudest.uid, loudest.level);
+        return;
+      }
+
+      if (currentUid !== null && !speakingClearTimerRef.current) {
+        speakingClearTimerRef.current = setTimeout(() => {
+          speakingClearTimerRef.current = null;
+          speakingUidRef.current = null;
+          speakingLevelRef.current = 0;
+          setSpeakingUid(null);
+        }, SPEAK_HOLD_MS);
+      }
     });
 
     clientRef.current = client;
@@ -466,7 +542,10 @@ export function VideoCallProvider({ children }) {
           // Missing video is fine — join audio-only with the camera off. Missing audio is the one
           // failure worth stopping the join for, since it's the whole point of a call and a
           // silent join with no way to speak is worse than a clear error up front.
+          setHasMic(Boolean(audioTrack));
+          setHasCamera(Boolean(videoTrack));
           if (!audioTrack) {
+            setIsMicMuted(true);
             throw (
               created.audioError ||
               new Error('Could not access your microphone — check your browser/site permissions and try again.')
@@ -508,11 +587,15 @@ export function VideoCallProvider({ children }) {
     [ensureClient, fetchAgoraToken, localUid, userName, selectedMicId, selectedCameraId]
   );
 
-  const startCall = useCallback(() => {
-    const code = randomChannelCode();
-    joinChannel(code, true);
-    return code;
-  }, [joinChannel]);
+  const startCall = useCallback(
+    (customCode) => {
+      const cleaned = typeof customCode === 'string' ? customCode.trim().toUpperCase() : '';
+      const code = cleaned || randomChannelCode();
+      joinChannel(code, true);
+      return code;
+    },
+    [joinChannel]
+  );
 
   const joinCall = useCallback(
     (code) => {
@@ -552,11 +635,18 @@ export function VideoCallProvider({ children }) {
       callManagerRef.current = null;
     }
 
+    if (speakingClearTimerRef.current) {
+      clearTimeout(speakingClearTimerRef.current);
+      speakingClearTimerRef.current = null;
+    }
+    speakingUidRef.current = null;
+    speakingLevelRef.current = 0;
+
     setChannelName(null);
     setIsHost(false);
     setIsJoined(false);
-    setIsMicMuted(false);
-    setIsCameraOff(false);
+    setIsMicMuted(!localAudioTrackRef.current);
+    setIsCameraOff(!localVideoTrackRef.current);
     setIsScreenSharing(false);
     setRemoteUsers([]);
     setParticipantsMeta([]);
@@ -570,6 +660,10 @@ export function VideoCallProvider({ children }) {
   // persisting across navigation the way the music player's session does.
   useEffect(() => {
     return () => {
+      if (speakingClearTimerRef.current) {
+        clearTimeout(speakingClearTimerRef.current);
+        speakingClearTimerRef.current = null;
+      }
       try {
         screenTrackRef.current?.close();
         localAudioTrackRef.current?.close();
@@ -590,6 +684,15 @@ export function VideoCallProvider({ children }) {
     if (!localAudioTrackRef.current) return;
     const nextMuted = !isMicMuted;
     setIsMicMuted(nextMuted);
+    if (nextMuted && Number(speakingUidRef.current) === Number(localUidRef.current)) {
+      if (speakingClearTimerRef.current) {
+        clearTimeout(speakingClearTimerRef.current);
+        speakingClearTimerRef.current = null;
+      }
+      speakingUidRef.current = null;
+      speakingLevelRef.current = 0;
+      setSpeakingUid(null);
+    }
     try {
       await withTimeout(localAudioTrackRef.current.setMuted(nextMuted), 4000);
     } catch (err) {
@@ -799,6 +902,8 @@ export function VideoCallProvider({ children }) {
     joinError,
     isMicMuted,
     isCameraOff,
+    hasMic,
+    hasCamera,
     isScreenSharing,
     remoteParticipants,
     participantsMeta,
