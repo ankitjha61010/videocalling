@@ -415,6 +415,7 @@
 }
 
 .vc-call-main {
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -859,6 +860,88 @@
   background: rgba(56, 189, 248, 0.24);
   border-color: rgba(56, 189, 248, 0.55);
   box-shadow: 0 0 16px rgba(56, 189, 248, 0.3);
+}
+
+.vc-control-btn.vc-stop-share-btn {
+  background: rgba(239, 68, 68, 0.24);
+  border-color: rgba(239, 68, 68, 0.65);
+  color: #fca5a5;
+  box-shadow: 0 0 16px rgba(239, 68, 68, 0.28);
+}
+
+.vc-control-btn.vc-stop-share-btn:hover {
+  background: rgba(239, 68, 68, 0.35);
+}
+
+.vc-meeting-share-popup {
+  position: absolute;
+  left: 1.25rem;
+  bottom: 5.75rem;
+  z-index: 4200;
+  width: min(355px, calc(100% - 2.5rem));
+  padding: 1rem 1.1rem;
+  border-radius: 16px;
+  background: rgba(18, 21, 30, 0.94);
+  backdrop-filter: blur(16px);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: #f0f3f9;
+  box-shadow: 0 22px 55px rgba(0, 0, 0, 0.55);
+  animation: vcFadeIn 0.22s ease-out;
+}
+
+.vc-meeting-share-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.35rem;
+}
+
+.vc-meeting-share-header h4 {
+  margin: 0;
+  font-size: 0.96rem;
+  font-weight: 700;
+  color: #f0f3f9;
+}
+
+.vc-meeting-share-popup .vc-modal-close {
+  color: #f0f3f9;
+}
+
+.vc-meeting-share-desc {
+  margin: 0 0 0.7rem 0;
+  font-size: 0.78rem;
+  line-height: 1.4;
+  color: #94a3b8;
+}
+
+.vc-meeting-share-popup .vc-text-input {
+  background: rgba(10, 12, 16, 0.8);
+  border-color: rgba(255, 255, 255, 0.14);
+  color: #f0f3f9;
+}
+
+.vc-meeting-share-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.65rem;
+}
+
+.vc-meeting-share-popup .vc-btn-secondary {
+  color: #f0f3f9;
+  border-color: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.08);
+}
+
+@media (max-width: 640px) {
+  .vc-meeting-share-popup {
+    left: 0.75rem;
+    right: 0.75rem;
+    bottom: 5.25rem;
+    width: auto;
+  }
 }
 
 .vc-control-btn.small {

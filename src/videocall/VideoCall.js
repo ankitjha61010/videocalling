@@ -44,6 +44,8 @@ import {
   loadSentReminders,
   markReminderSent,
   playReminderChime,
+  showLocalNotification,
+  createReminderWorker,
 } from './meetingSchedule';
 import './VideoCall.css';
 
@@ -324,6 +326,7 @@ function VideoCall({ inline = false }) {
   });
   const [copiedScheduleId, setCopiedScheduleId] = useState(null);
   const [copiedInviteSummary, setCopiedInviteSummary] = useState(false);
+  const [showMeetingSharePopup, setShowMeetingSharePopup] = useState(false);
   const [activeReminder, setActiveReminder] = useState(null);
   const [notificationPermission, setNotificationPermission] = useState(() =>
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
@@ -446,6 +449,7 @@ function VideoCall({ inline = false }) {
 
   const handleStartCall = () => {
     const code = startCall();
+    setShowMeetingSharePopup(true);
     setSearchParams({ room: code });
   };
 
@@ -453,6 +457,7 @@ function VideoCall({ inline = false }) {
     const joinedCode = startCall(code);
     setShowScheduleModal(false);
     setCreatedMeeting(null);
+    setShowMeetingSharePopup(true);
     setSearchParams({ room: joinedCode });
   };
 
@@ -475,13 +480,47 @@ function VideoCall({ inline = false }) {
     try {
       const result = await Notification.requestPermission();
       setNotificationPermission(result);
+      if (result === 'granted') {
+        showLocalNotification({
+          title: 'Meeting Reminders Enabled',
+          body: 'You will receive local alerts even when working in another tab.',
+          tag: 'toolstack-reminders-enabled',
+        });
+      }
       return result;
     } catch {
       return Notification.permission;
     }
   };
 
-  // Check upcoming/live scheduled meetings every 10s to trigger in-app + browser notifications.
+  // Register lightweight Service Worker for reliable local OS notifications in background tabs.
+  useEffect(() => {
+    if (!inline || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return undefined;
+    navigator.serviceWorker.register('/sw.js').catch(() => {});
+
+    const onSwMessage = (event) => {
+      if (event.data?.type === 'JOIN_MEETING' && event.data.code) {
+        setActiveReminder(null);
+        handleJoinScheduledMeeting(event.data.code);
+      }
+    };
+    navigator.serviceWorker.addEventListener('message', onSwMessage);
+    return () => navigator.serviceWorker.removeEventListener('message', onSwMessage);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inline]);
+
+  // Update browser tab title when a reminder is active so it stands out from other tabs.
+  useEffect(() => {
+    if (!activeReminder) return undefined;
+    const prevTitle = document.title;
+    document.title = `🔔 ${activeReminder.meeting.title} (${activeReminder.meeting.code}) — Toolstack Meetings`;
+    return () => {
+      document.title = prevTitle;
+    };
+  }, [activeReminder]);
+
+  // Check upcoming/live scheduled meetings via an unthrottled Web Worker so reminders fire
+  // reliably even when the user is working in another tab.
   useEffect(() => {
     if (!inline || scheduledMeetings.length === 0) return undefined;
 
@@ -509,31 +548,34 @@ function VideoCall({ inline = false }) {
         setActiveReminder({ meeting, phase, minutesLeft });
         playReminderChime();
 
-        if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
-          try {
-            const titleText =
-              phase === 'live'
-                ? `Meeting starting now: ${meeting.title}`
-                : `Meeting in ${minutesLeft} min: ${meeting.title}`;
-            const notif = new Notification(titleText, {
-              body: `Code: ${meeting.code} · Click to join`,
-              icon: '/logo192.png',
-              tag: `${meeting.id}-${phase}`,
-            });
-            notif.onclick = () => {
-              window.focus();
-              notif.close();
-              handleJoinScheduledMeeting(meeting.code);
-            };
-          } catch {}
-        }
+        const titleText =
+          phase === 'live'
+            ? `Meeting starting now: ${meeting.title}`
+            : `Meeting in ${minutesLeft} min: ${meeting.title}`;
+
+        showLocalNotification({
+          title: titleText,
+          body: `Code: ${meeting.code} · Click to join`,
+          tag: `${meeting.id}-${phase}`,
+          code: meeting.code,
+          onClick: () => {
+            setActiveReminder(null);
+            handleJoinScheduledMeeting(meeting.code);
+          },
+        });
         break;
       }
     };
 
     checkReminders();
-    const interval = setInterval(checkReminders, 10000);
-    return () => clearInterval(interval);
+    const stopWorker = createReminderWorker(checkReminders, 5000);
+    const onVisibilityChange = () => checkReminders();
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      stopWorker();
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [inline, scheduledMeetings, isJoined, channelName]);
 
@@ -576,6 +618,7 @@ function VideoCall({ inline = false }) {
     setSearchParams({});
     setIsMinimized(false);
     setDragPos(null);
+    setShowMeetingSharePopup(false);
   };
 
   const copyInviteLink = () => {
@@ -584,6 +627,22 @@ function VideoCall({ inline = false }) {
     navigator.clipboard.writeText(url);
     setCopiedLink(true);
     setTimeout(() => setCopiedLink(false), 2500);
+  };
+
+  const handleNativeShareInvite = async () => {
+    if (!channelName) return;
+    const url = `${window.location.origin}/?room=${channelName}`;
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({
+          title: 'Join Toolstack Meeting',
+          text: `Join my meeting (${channelName})`,
+          url,
+        });
+        return;
+      } catch {}
+    }
+    copyInviteLink();
   };
 
   const inviteRoomCode = searchParams.get('room');
@@ -1310,16 +1369,62 @@ function VideoCall({ inline = false }) {
           </button>
           <button
             type="button"
-            className={`vc-control-btn ${isScreenSharing ? 'active' : ''}`}
+            className={`vc-control-btn ${isScreenSharing ? 'active vc-stop-share-btn' : ''}`}
             onClick={toggleScreenShare}
             title={isScreenSharing ? 'Stop sharing' : 'Share screen'}
           >
-            <ScreenShareIcon />
+            {isScreenSharing ? <XIcon size={20} /> : <ScreenShareIcon />}
           </button>
           <button type="button" className="vc-control-btn vc-leave-btn" onClick={handleLeave} title="Leave meeting">
             <PhoneIcon />
           </button>
         </div>
+
+        {isHost && showMeetingSharePopup && channelName && (
+          <div className="vc-meeting-share-popup" role="dialog" aria-label="Share meeting link">
+            <div className="vc-meeting-share-header">
+              <h4>Your meeting&apos;s ready</h4>
+              <button
+                type="button"
+                className="vc-modal-close"
+                onClick={() => setShowMeetingSharePopup(false)}
+                title="Close"
+              >
+                <XIcon size={14} />
+              </button>
+            </div>
+            <p className="vc-meeting-share-desc">
+              Share this meeting link with others you want in the meeting
+            </p>
+            <div className="vc-invite-link-box">
+              <input
+                type="text"
+                className="vc-text-input"
+                readOnly
+                value={`${window.location.origin}/?room=${channelName}`}
+              />
+              <button
+                type="button"
+                className="vc-btn-accent vc-btn-sm vc-btn-with-icon"
+                onClick={copyInviteLink}
+              >
+                {copiedLink ? <><CheckIcon size={14} /> Copied</> : <><CopyIcon size={14} /> Copy</>}
+              </button>
+            </div>
+            <div className="vc-meeting-share-footer">
+              <span className="vc-scheduled-code">Code: {channelName}</span>
+              {typeof navigator !== 'undefined' && typeof navigator.share === 'function' && (
+                <button
+                  type="button"
+                  className="vc-btn-secondary vc-btn-sm vc-btn-with-icon"
+                  onClick={handleNativeShareInvite}
+                >
+                  <LinkIcon size={13} /> Share
+                </button>
+              )}
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Side panel pushes the call's own width to make room rather than floating over it (on

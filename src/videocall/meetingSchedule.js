@@ -47,6 +47,63 @@ export function playReminderChime() {
   } catch {}
 }
 
+export async function showLocalNotification({ title, body, tag, code, onClick }) {
+  if (typeof window === 'undefined' || !('Notification' in window)) return false;
+  if (Notification.permission !== 'granted') return false;
+
+  const options = {
+    body,
+    icon: '/logo192.png',
+    badge: '/logo192.png',
+    tag,
+    requireInteraction: true,
+    data: code ? { code } : undefined,
+  };
+
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration('/sw.js');
+      if (reg && typeof reg.showNotification === 'function') {
+        await reg.showNotification(title, options);
+        return true;
+      }
+    }
+  } catch {}
+
+  try {
+    const notif = new Notification(title, options);
+    notif.onclick = () => {
+      window.focus();
+      notif.close();
+      if (onClick) onClick();
+    };
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function createReminderWorker(onTick, intervalMs = 5000) {
+  if (typeof window === 'undefined') return () => {};
+
+  if (typeof Worker !== 'undefined' && typeof Blob !== 'undefined') {
+    try {
+      const workerCode = `setInterval(function(){ postMessage('tick'); }, ${intervalMs});`;
+      const blob = new Blob([workerCode], { type: 'application/javascript' });
+      const url = URL.createObjectURL(blob);
+      const worker = new Worker(url);
+      worker.onmessage = () => onTick();
+      return () => {
+        worker.terminate();
+        URL.revokeObjectURL(url);
+      };
+    } catch {}
+  }
+
+  const id = setInterval(onTick, intervalMs);
+  return () => clearInterval(id);
+}
+
 export function generateMeetingCode() {
   return 'MEET-' + Math.floor(1000 + Math.random() * 9000);
 }
