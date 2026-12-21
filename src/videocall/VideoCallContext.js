@@ -757,23 +757,38 @@ export function VideoCallProvider({ children }) {
     } catch (err) {
       console.warn('[videocall] stopScreenShare unpublish failed', err);
     }
+    try {
+      screenTrackRef.current.stop();
+    } catch {}
     screenTrackRef.current.close();
     screenTrackRef.current = null;
 
-    try {
-      if (client && localVideoTrackRef.current && !isCameraOff) {
-        await withTimeout(client.publish([localVideoTrackRef.current]), 3000);
-      }
-    } catch (err) {
-      console.warn('[videocall] stopScreenShare re-publish camera failed', err);
-    }
-    if (localVideoElRef.current && localVideoTrackRef.current && !isCameraOff) {
+    if (client && localVideoTrackRef.current && !isCameraOff) {
       try {
-        localVideoTrackRef.current.play(localVideoElRef.current);
-      } catch {}
+        await withTimeout(localVideoTrackRef.current.setEnabled(true), 2000);
+        await withTimeout(client.publish([localVideoTrackRef.current]), 3000);
+      } catch (err) {
+        console.warn('[videocall] stopScreenShare re-publish camera failed, retrying:', err);
+        await new Promise((resolve) => setTimeout(resolve, 250));
+        try {
+          await withTimeout(client.publish([localVideoTrackRef.current]), 3000);
+        } catch (retryErr) {
+          console.warn('[videocall] stopScreenShare re-publish camera retry failed:', retryErr);
+        }
+      }
     }
+
     setIsScreenSharing(false);
     callManagerRef.current?.updatePresence({ isScreenSharing: false });
+
+    // Re-play local camera after React finishes switching out of spotlight layout.
+    setTimeout(() => {
+      if (localVideoElRef.current && localVideoTrackRef.current && !isCameraOff) {
+        try {
+          localVideoTrackRef.current.play(localVideoElRef.current);
+        } catch {}
+      }
+    }, 50);
   }, [isCameraOff]);
 
   // Kept current so the "track-ended" listener below (fired when the user clicks the browser's

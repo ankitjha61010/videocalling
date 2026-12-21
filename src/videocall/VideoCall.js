@@ -65,12 +65,21 @@ function RemoteTile({ user, isSpeaking, onClick, small }) {
   const videoRef = useRef(null);
 
   useEffect(() => {
-    if (videoRef.current && user.videoTrack) {
+    const el = videoRef.current;
+    const track = user.videoTrack;
+    if (el && track && user.hasVideo) {
       try {
-        user.videoTrack.play(videoRef.current);
-      } catch { }
+        track.play(el);
+      } catch {}
     }
-  }, [user.videoTrack]);
+    return () => {
+      if (track) {
+        try {
+          track.stop();
+        } catch {}
+      }
+    };
+  }, [user.videoTrack, user.hasVideo]);
 
   return (
     <div className={`vc-tile ${isSpeaking ? 'vc-tile-speaking' : ''} ${small ? 'vc-tile-small' : ''}`} onClick={onClick}>
