@@ -29,13 +29,17 @@ import {
   DownloadIcon,
   ZapIcon,
   BellIcon,
+  EditIcon,
 } from './icons';
 import {
   loadScheduledMeetings,
   createScheduledMeeting,
+  updateScheduledMeeting,
   deleteScheduledMeeting,
+  getDateAndTimeInputs,
   buildMeetingInviteUrl,
   formatMeetingDateTime,
+  formatCountdown,
   getDefaultScheduleSlot,
   getMeetingTimingStatus,
   buildGoogleCalendarUrl,
@@ -319,6 +323,7 @@ function VideoCall({ inline = false }) {
   const [unreadChatCount, setUnreadChatCount] = useState(0);
   const [scheduledMeetings, setScheduledMeetings] = useState(() => loadScheduledMeetings());
   const [showScheduleModal, setShowScheduleModal] = useState(false);
+  const [editingMeetingId, setEditingMeetingId] = useState(null);
   const [createdMeeting, setCreatedMeeting] = useState(null);
   const [scheduleForm, setScheduleForm] = useState(() => {
     const slot = getDefaultScheduleSlot();
@@ -331,6 +336,7 @@ function VideoCall({ inline = false }) {
   const [notificationPermission, setNotificationPermission] = useState(() =>
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
   );
+  const [lobbyNow, setLobbyNow] = useState(() => Date.now());
   const chatScrollRef = useRef(null);
   const prevChatLenRef = useRef(0);
 
@@ -464,6 +470,22 @@ function VideoCall({ inline = false }) {
   const openScheduleModal = () => {
     const slot = getDefaultScheduleSlot();
     setScheduleForm({ title: '', date: slot.date, time: slot.time, durationMinutes: 30, notes: '' });
+    setEditingMeetingId(null);
+    setCreatedMeeting(null);
+    setCopiedInviteSummary(false);
+    setShowScheduleModal(true);
+  };
+
+  const openEditScheduleModal = (meeting) => {
+    const { date, time } = getDateAndTimeInputs(meeting.scheduledAt);
+    setScheduleForm({
+      title: meeting.title || '',
+      date,
+      time,
+      durationMinutes: meeting.durationMinutes || 30,
+      notes: meeting.notes || '',
+    });
+    setEditingMeetingId(meeting.id);
     setCreatedMeeting(null);
     setCopiedInviteSummary(false);
     setShowScheduleModal(true);
@@ -471,6 +493,7 @@ function VideoCall({ inline = false }) {
 
   const closeScheduleModal = () => {
     setShowScheduleModal(false);
+    setEditingMeetingId(null);
     setCreatedMeeting(null);
     setCopiedInviteSummary(false);
   };
@@ -518,6 +541,14 @@ function VideoCall({ inline = false }) {
       document.title = prevTitle;
     };
   }, [activeReminder]);
+
+  // Live 1s clock for lobby scheduled-meeting countdowns & reminder toast.
+  useEffect(() => {
+    if (!inline || isJoined || (scheduledMeetings.length === 0 && !activeReminder)) return undefined;
+    setLobbyNow(Date.now());
+    const timer = setInterval(() => setLobbyNow(Date.now()), 1000);
+    return () => clearInterval(timer);
+  }, [inline, isJoined, scheduledMeetings.length, activeReminder]);
 
   // Check upcoming/live scheduled meetings via an unthrottled Web Worker so reminders fire
   // reliably even when the user is working in another tab.
@@ -582,12 +613,28 @@ function VideoCall({ inline = false }) {
   const handleCreateScheduledMeeting = (e) => {
     e.preventDefault();
     if (!scheduleForm.date || !scheduleForm.time) return;
-    const { meeting, meetings } = createScheduledMeeting(scheduleForm);
-    setScheduledMeetings(meetings);
-    setCreatedMeeting(meeting);
+    if (editingMeetingId) {
+      const { meeting, meetings } = updateScheduledMeeting(editingMeetingId, scheduleForm);
+      setScheduledMeetings(meetings);
+      setEditingMeetingId(null);
+      setCreatedMeeting(meeting);
+    } else {
+      const { meeting, meetings } = createScheduledMeeting(scheduleForm);
+      setScheduledMeetings(meetings);
+      setCreatedMeeting(meeting);
+    }
     if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
       requestNotificationPermission();
     }
+  };
+
+  const handleTestNotification = () => {
+    playReminderChime();
+    showLocalNotification({
+      title: 'Toolstack Meetings — Test Alert',
+      body: 'If you see this banner, macOS/browser notifications are working!',
+      tag: `toolstack-test-${Date.now()}`,
+    });
   };
 
   const handleDeleteScheduledMeeting = (id) => {
@@ -867,9 +914,19 @@ function VideoCall({ inline = false }) {
                       </button>
                     )}
                     {notificationPermission === 'granted' && (
-                      <span className="vc-reminder-perm-badge granted">
-                        <BellIcon size={12} /> Alerts On
-                      </span>
+                      <>
+                        <span className="vc-reminder-perm-badge granted">
+                          <BellIcon size={12} /> Alerts On
+                        </span>
+                        <button
+                          type="button"
+                          className="vc-reminder-perm-btn"
+                          onClick={handleTestNotification}
+                          title="Send a test OS notification"
+                        >
+                          Test Alert
+                        </button>
+                      </>
                     )}
                     {notificationPermission === 'denied' && (
                       <span className="vc-reminder-perm-badge denied" title="Browser notifications are blocked; in-app reminders are still active">
@@ -884,13 +941,20 @@ function VideoCall({ inline = false }) {
                 <div className="vc-scheduled-list">
                   {scheduledMeetings.map((meeting) => {
                     const status = getMeetingTimingStatus(meeting.scheduledAt, meeting.durationMinutes);
+                    const startDiffMs = new Date(meeting.scheduledAt).getTime() - lobbyNow;
                     return (
                       <div key={meeting.id} className={`vc-scheduled-item status-${status}`}>
                         <div className="vc-scheduled-info">
                           <div className="vc-scheduled-title-row">
                             <span className="vc-scheduled-title">{meeting.title}</span>
                             <span className={`vc-status-pill ${status}`}>
-                              {status === 'live' ? 'Live now' : status === 'soon' ? 'Starting soon' : status === 'past' ? 'Past' : 'Upcoming'}
+                              {status === 'live'
+                                ? 'Live now'
+                                : status === 'soon' && startDiffMs > 0
+                                  ? `Starts in ${formatCountdown(startDiffMs)}`
+                                  : status === 'past'
+                                    ? 'Past'
+                                    : 'Upcoming'}
                             </span>
                           </div>
                           <div className="vc-scheduled-meta">
@@ -906,6 +970,14 @@ function VideoCall({ inline = false }) {
                             disabled={isJoining}
                           >
                             Join
+                          </button>
+                          <button
+                            type="button"
+                            className="vc-btn-icon-sm"
+                            onClick={() => openEditScheduleModal(meeting)}
+                            title="Edit scheduled meeting"
+                          >
+                            <EditIcon size={14} />
                           </button>
                           <button
                             type="button"
@@ -940,52 +1012,62 @@ function VideoCall({ inline = false }) {
             )}
           </div>
 
-          {activeReminder && (
-            <div className="vc-reminder-toast" role="alert">
-              <div className="vc-reminder-toast-icon">
-                <BellIcon size={18} />
-              </div>
-              <div className="vc-reminder-toast-body">
-                <div className="vc-reminder-toast-badge">
-                  {activeReminder.phase === 'live'
-                    ? 'Meeting Starting Now'
-                    : `Starting in ${activeReminder.minutesLeft} min`}
+          {activeReminder && (() => {
+            const remainingMs = new Date(activeReminder.meeting.scheduledAt).getTime() - lobbyNow;
+            return (
+              <div className="vc-reminder-toast" role="alert">
+                <div className="vc-reminder-toast-icon">
+                  <BellIcon size={18} />
                 </div>
-                <div className="vc-reminder-toast-title">{activeReminder.meeting.title}</div>
-                <div className="vc-reminder-toast-meta">
-                  {formatMeetingDateTime(activeReminder.meeting.scheduledAt)} · {activeReminder.meeting.code}
+                <div className="vc-reminder-toast-body">
+                  <div className="vc-reminder-toast-badge">
+                    {remainingMs <= 0
+                      ? 'Meeting Starting Now'
+                      : `Starting in ${formatCountdown(remainingMs)}`}
+                  </div>
+                  <div className="vc-reminder-toast-title">{activeReminder.meeting.title}</div>
+                  <div className="vc-reminder-toast-meta">
+                    {formatMeetingDateTime(activeReminder.meeting.scheduledAt)} · {activeReminder.meeting.code}
+                  </div>
+                </div>
+                <div className="vc-reminder-toast-actions">
+                  <button
+                    type="button"
+                    className="vc-btn-primary vc-btn-sm"
+                    onClick={() => {
+                      const code = activeReminder.meeting.code;
+                      setActiveReminder(null);
+                      handleJoinScheduledMeeting(code);
+                    }}
+                  >
+                    Join
+                  </button>
+                  <button
+                    type="button"
+                    className="vc-modal-close"
+                    onClick={() => setActiveReminder(null)}
+                    title="Dismiss"
+                  >
+                    <XIcon size={14} />
+                  </button>
                 </div>
               </div>
-              <div className="vc-reminder-toast-actions">
-                <button
-                  type="button"
-                  className="vc-btn-primary vc-btn-sm"
-                  onClick={() => {
-                    const code = activeReminder.meeting.code;
-                    setActiveReminder(null);
-                    handleJoinScheduledMeeting(code);
-                  }}
-                >
-                  Join
-                </button>
-                <button
-                  type="button"
-                  className="vc-modal-close"
-                  onClick={() => setActiveReminder(null)}
-                  title="Dismiss"
-                >
-                  <XIcon size={14} />
-                </button>
-              </div>
-            </div>
-          )}
+            );
+          })()}
 
           {showScheduleModal && (
             <div className="vc-modal-backdrop" onClick={closeScheduleModal}>
               <div className="vc-modal-card vc-schedule-modal" onClick={(e) => e.stopPropagation()}>
                 <div className="vc-modal-header">
                   <h3>
-                    <CalendarIcon size={16} /> {createdMeeting ? 'Meeting Scheduled' : 'Schedule a Meeting'}
+                    <CalendarIcon size={16} />{' '}
+                    {createdMeeting
+                      ? editingMeetingId === null
+                        ? 'Meeting Scheduled'
+                        : 'Meeting Updated'
+                      : editingMeetingId
+                        ? 'Edit Scheduled Meeting'
+                        : 'Schedule a Meeting'}
                   </h3>
                   <button type="button" className="vc-modal-close" onClick={closeScheduleModal}>
                     <XIcon size={14} />
@@ -1061,7 +1143,7 @@ function VideoCall({ inline = false }) {
                         Cancel
                       </button>
                       <button type="submit" className="vc-btn-primary vc-btn-with-icon">
-                        <CalendarIcon size={15} /> Create Scheduled Meeting
+                        <CalendarIcon size={15} /> {editingMeetingId ? 'Save Changes' : 'Create Scheduled Meeting'}
                       </button>
                     </div>
                   </form>

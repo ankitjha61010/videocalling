@@ -20,6 +20,15 @@ export function markReminderSent(meetingId, phase) {
   } catch {}
 }
 
+export function clearRemindersForMeeting(meetingId) {
+  try {
+    const current = loadSentReminders();
+    delete current[`${meetingId}:soon`];
+    delete current[`${meetingId}:live`];
+    localStorage.setItem(REMINDER_STORAGE_KEY, JSON.stringify(current));
+  } catch {}
+}
+
 export function playReminderChime() {
   try {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
@@ -60,16 +69,10 @@ export async function showLocalNotification({ title, body, tag, code, onClick })
     data: code ? { code } : undefined,
   };
 
-  try {
-    if ('serviceWorker' in navigator) {
-      const reg = await navigator.serviceWorker.getRegistration('/sw.js');
-      if (reg && typeof reg.showNotification === 'function') {
-        await reg.showNotification(title, options);
-        return true;
-      }
-    }
-  } catch {}
-
+  // Prefer direct `new Notification()` on desktop (routes through main browser app in macOS
+  // System Settings rather than "Google Chrome Helper (Alerts)", which is often off by default).
+  // Falls back to Service Worker `showNotification()` where `new Notification()` is disallowed
+  // (e.g. Android Chrome).
   try {
     const notif = new Notification(title, options);
     notif.onclick = () => {
@@ -78,9 +81,19 @@ export async function showLocalNotification({ title, body, tag, code, onClick })
       if (onClick) onClick();
     };
     return true;
-  } catch {
-    return false;
-  }
+  } catch {}
+
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration('/');
+      if (reg && reg.active && typeof reg.showNotification === 'function') {
+        await reg.showNotification(title, options);
+        return true;
+      }
+    }
+  } catch {}
+
+  return false;
 }
 
 export function createReminderWorker(onTick, intervalMs = 5000) {
@@ -161,7 +174,42 @@ export function createScheduledMeeting({ title, date, time, durationMinutes = 30
 export function deleteScheduledMeeting(id) {
   const next = loadScheduledMeetings().filter((m) => m.id !== id);
   saveScheduledMeetings(next);
+  clearRemindersForMeeting(id);
   return next;
+}
+
+export function updateScheduledMeeting(id, { title, date, time, durationMinutes = 30, notes = '' }) {
+  const startDate = new Date(`${date}T${time}`);
+  const scheduledAt = Number.isNaN(startDate.getTime()) ? new Date().toISOString() : startDate.toISOString();
+
+  let updatedMeeting = null;
+  const next = loadScheduledMeetings()
+    .map((m) => {
+      if (m.id !== id) return m;
+      updatedMeeting = {
+        ...m,
+        title: (title || '').trim() || 'Scheduled Meeting',
+        scheduledAt,
+        durationMinutes: Number(durationMinutes) || 30,
+        notes: (notes || '').trim(),
+      };
+      return updatedMeeting;
+    })
+    .sort((a, b) => new Date(a.scheduledAt).getTime() - new Date(b.scheduledAt).getTime());
+
+  saveScheduledMeetings(next);
+  clearRemindersForMeeting(id);
+  return { meeting: updatedMeeting, meetings: next };
+}
+
+export function getDateAndTimeInputs(isoString) {
+  const d = new Date(isoString);
+  if (Number.isNaN(d.getTime())) return getDefaultScheduleSlot();
+  const pad = (n) => String(n).padStart(2, '0');
+  return {
+    date: `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`,
+    time: `${pad(d.getHours())}:${pad(d.getMinutes())}`,
+  };
 }
 
 export function buildMeetingInviteUrl(meetingOrCode) {
@@ -185,6 +233,15 @@ export function formatMeetingDateTime(isoString) {
     hour: '2-digit',
     minute: '2-digit',
   });
+}
+
+export function formatCountdown(ms) {
+  const totalSec = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(totalSec / 3600);
+  const m = Math.floor((totalSec % 3600) / 60);
+  const s = totalSec % 60;
+  const pad = (n) => String(n).padStart(2, '0');
+  return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${pad(m)}:${pad(s)}`;
 }
 
 export function getDefaultScheduleSlot() {
