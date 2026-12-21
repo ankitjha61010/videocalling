@@ -38,10 +38,9 @@ function App() {
       <VideoCallProvider>
         <div className="meetings-app">
           <header className="meetings-header">
-            <Link to="/" className="meetings-brand" title="Toolstack Meetings">
-              <img src={logo} alt="Toolstack Meetings logo" className="meetings-logo" />
-              <span className="meetings-brand-title">Toolstack</span>
-              <span className="meetings-brand-badge">Meetings</span>
+            <Link to="/" className="meetings-brand" title="Meetings">
+              <img src={logo} alt="Meetings logo" className="meetings-logo" />
+              <span className="meetings-brand-title">Meetings</span>
             </Link>
 
             <div className="meetings-header-right">

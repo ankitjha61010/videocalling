@@ -359,6 +359,15 @@ export function VideoCallProvider({ children }) {
     }
   }, []);
 
+  const playLocalVideoIn = useCallback((el) => {
+    const activeTrack = screenTrackRef.current || localVideoTrackRef.current;
+    if (el && activeTrack) {
+      try {
+        activeTrack.play(el);
+      } catch {}
+    }
+  }, []);
+
   const fetchAgoraToken = useCallback(async (channel, uid) => {
     const res = await fetch('/.netlify/functions/agora-token', {
       method: 'POST',
@@ -701,18 +710,29 @@ export function VideoCallProvider({ children }) {
   }, [isMicMuted]);
 
   const toggleCamera = useCallback(async () => {
-    if (!localVideoTrackRef.current) return;
+    const videoTrack = localVideoTrackRef.current;
+    if (!videoTrack) return;
     const nextOff = !isCameraOff;
     setIsCameraOff(nextOff);
     try {
-      await withTimeout(localVideoTrackRef.current.setEnabled(!nextOff), 4000);
-      if (!nextOff && localVideoElRef.current && !screenTrackRef.current) {
-        localVideoTrackRef.current.play(localVideoElRef.current);
+      await withTimeout(videoTrack.setEnabled(!nextOff), 4000);
+      if (!nextOff && !screenTrackRef.current) {
+        if (isJoined && clientRef.current) {
+          const alreadyPublished = clientRef.current.localTracks?.some(
+            (t) => t === videoTrack || t.getTrackId?.() === videoTrack.getTrackId?.()
+          );
+          if (!alreadyPublished) {
+            await withTimeout(clientRef.current.publish([videoTrack]), 3000);
+          }
+        }
+        if (localVideoElRef.current) {
+          videoTrack.play(localVideoElRef.current);
+        }
       }
     } catch (err) {
       console.warn('[videocall] toggleCamera setEnabled failed', err);
     }
-  }, [isCameraOff]);
+  }, [isCameraOff, isJoined]);
 
   // Mid-call device switching. Each just updates the already-published local track in place —
   // no need to leave/rejoin or re-publish, which would visibly drop and restart your stream.
@@ -924,6 +944,7 @@ export function VideoCallProvider({ children }) {
     participantsMeta,
     speakingUid,
     registerLocalVideoEl,
+    playLocalVideoIn,
     startCall,
     joinCall,
     leaveCall,

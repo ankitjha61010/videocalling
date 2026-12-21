@@ -285,7 +285,7 @@ export function buildGoogleCalendarUrl(meeting) {
   const inviteUrl = buildMeetingInviteUrl(meeting);
   const detailsParts = [
     meeting.notes ? `${meeting.notes}\n` : '',
-    `Join Toolstack Meeting: ${inviteUrl}`,
+    `Join Meeting: ${inviteUrl}`,
     `Meeting Code: ${meeting.code}`,
   ].filter(Boolean);
 
@@ -305,7 +305,7 @@ export function downloadMeetingIcs(meeting) {
   const inviteUrl = buildMeetingInviteUrl(meeting);
   const description = [
     meeting.notes || '',
-    `Join Toolstack Meeting: ${inviteUrl}`,
+    `Join Meeting: ${inviteUrl}`,
     `Meeting Code: ${meeting.code}`,
   ]
     .filter(Boolean)
@@ -314,11 +314,11 @@ export function downloadMeetingIcs(meeting) {
   const lines = [
     'BEGIN:VCALENDAR',
     'VERSION:2.0',
-    'PRODID:-//Toolstack Meetings//EN',
+    'PRODID:-//Meetings//EN',
     'CALSCALE:GREGORIAN',
     'METHOD:PUBLISH',
     'BEGIN:VEVENT',
-    `UID:${meeting.code}-${meeting.id}@toolstack-meetings`,
+    `UID:${meeting.code}-${meeting.id}@meetings`,
     `DTSTAMP:${toCompactUtc(new Date())}`,
     `DTSTART:${toCompactUtc(start)}`,
     `DTEND:${toCompactUtc(end)}`,

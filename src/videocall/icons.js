@@ -292,3 +292,12 @@ export function EditIcon({ size = 14 }) {
     </svg>
   );
 }
+
+export function PictureInPictureIcon({ size = 15 }) {
+  return (
+    <svg {...strokeProps} width={size} height={size}>
+      <rect x="2" y="3" width="20" height="14" rx="2" ry="2" />
+      <rect x="12" y="9" width="8" height="6" rx="1" ry="1" fill="currentColor" />
+    </svg>
+  );
+}

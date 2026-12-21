@@ -1,4 +1,4 @@
-# Toolstack Meetings
+# Meetings
 
 Standalone browser-based video meeting app powered by **Agora RTC** and **Supabase Realtime** (optional presence/chat fallback via `BroadcastChannel`).
 

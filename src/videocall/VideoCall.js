@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useSearchParams, useLocation, useNavigate } from 'react-router-dom';
 import { useVideoCall } from './VideoCallContext';
 import {
@@ -30,6 +31,7 @@ import {
   ZapIcon,
   BellIcon,
   EditIcon,
+  PictureInPictureIcon,
 } from './icons';
 import {
   loadScheduledMeetings,
@@ -271,6 +273,111 @@ function VirtualBackgroundPicker({ virtualBackground, onBgChange, onCustomBgUplo
   );
 }
 
+function PipCallView({
+  channelName,
+  totalParticipants,
+  callDurationText,
+  remoteParticipants,
+  screenSharingRemote,
+  speakingUid,
+  userName,
+  isMicMuted,
+  isCameraOff,
+  isScreenSharing,
+  hasMic,
+  hasCamera,
+  toggleMic,
+  toggleCamera,
+  playLocalVideoIn,
+  onBackToTab,
+  onLeave,
+}) {
+  const videoElRef = useRef(null);
+
+  const activeRemote =
+    screenSharingRemote ||
+    remoteParticipants.find((u) => Number(u.uid) === Number(speakingUid) && u.hasVideo) ||
+    remoteParticipants.find((u) => u.hasVideo) ||
+    remoteParticipants[0] ||
+    null;
+
+  const showRemoteVideo = Boolean(activeRemote && activeRemote.videoTrack && (activeRemote.hasVideo || activeRemote.isScreenSharing));
+  const showLocalVideo = !showRemoteVideo && (!isCameraOff || isScreenSharing);
+  const displayLabel = activeRemote ? activeRemote.name : `${userName || 'You'} (You)`;
+  const displayInitial = (displayLabel || '?').charAt(0).toUpperCase();
+
+  useEffect(() => {
+    const el = videoElRef.current;
+    if (!el) return undefined;
+
+    if (showRemoteVideo && activeRemote?.videoTrack) {
+      try {
+        activeRemote.videoTrack.play(el);
+      } catch {}
+      return () => {
+        try {
+          activeRemote.videoTrack.stop();
+        } catch {}
+      };
+    }
+
+    if (showLocalVideo) {
+      playLocalVideoIn(el);
+    }
+    return undefined;
+  }, [showRemoteVideo, showLocalVideo, activeRemote, playLocalVideoIn]);
+
+  return (
+    <div className="vc-pip-shell">
+      <div className="vc-pip-header">
+        <span className="vc-pip-title">
+          <span className="vc-pip-dot" /> #{channelName} · {callDurationText}
+        </span>
+        <button type="button" className="vc-pip-back-btn" onClick={onBackToTab} title="Return to meeting tab">
+          <ExpandIcon size={13} /> Back to tab
+        </button>
+      </div>
+
+      <div className="vc-pip-stage">
+        <div className="vc-pip-video" ref={videoElRef} />
+        {!showRemoteVideo && !showLocalVideo && (
+          <div className="vc-pip-avatar-wrap">
+            <span className="vc-pip-avatar">{displayInitial}</span>
+          </div>
+        )}
+        <div className="vc-pip-label">
+          <span>{displayLabel}</span>
+          <span className="vc-pip-count">{totalParticipants} in call</span>
+        </div>
+      </div>
+
+      <div className="vc-pip-controls">
+        <button
+          type="button"
+          className={`vc-pip-btn ${isMicMuted || !hasMic ? 'off' : ''}`}
+          onClick={toggleMic}
+          disabled={!hasMic}
+          title={!hasMic ? 'Microphone unavailable' : isMicMuted ? 'Unmute mic' : 'Mute mic'}
+        >
+          {isMicMuted || !hasMic ? <MicOffIcon size={16} /> : <MicIcon size={16} />}
+        </button>
+        <button
+          type="button"
+          className={`vc-pip-btn ${isCameraOff || !hasCamera ? 'off' : ''}`}
+          onClick={toggleCamera}
+          disabled={!hasCamera}
+          title={!hasCamera ? 'Camera unavailable' : isCameraOff ? 'Turn camera on' : 'Turn camera off'}
+        >
+          {isCameraOff || !hasCamera ? <CameraOffIcon size={16} /> : <CameraIcon size={16} />}
+        </button>
+        <button type="button" className="vc-pip-btn leave" onClick={onLeave} title="Leave meeting">
+          <PhoneIcon size={16} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function VideoCall({ inline = false }) {
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -297,6 +404,7 @@ function VideoCall({ inline = false }) {
     participantsMeta,
     speakingUid,
     registerLocalVideoEl,
+    playLocalVideoIn,
     startCall,
     joinCall,
     leaveCall,
@@ -342,6 +450,8 @@ function VideoCall({ inline = false }) {
   const [copiedInviteSummary, setCopiedInviteSummary] = useState(false);
   const [showMeetingSharePopup, setShowMeetingSharePopup] = useState(false);
   const [activeReminder, setActiveReminder] = useState(null);
+  const [pipContainer, setPipContainer] = useState(null);
+  const pipWindowRef = useRef(null);
   const [notificationPermission, setNotificationPermission] = useState(() =>
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
   );
@@ -516,7 +626,7 @@ function VideoCall({ inline = false }) {
         showLocalNotification({
           title: 'Meeting Reminders Enabled',
           body: 'You will receive local alerts even when working in another tab.',
-          tag: 'toolstack-reminders-enabled',
+          tag: 'meetings-reminders-enabled',
         });
       }
       return result;
@@ -545,7 +655,7 @@ function VideoCall({ inline = false }) {
   useEffect(() => {
     if (!activeReminder) return undefined;
     const prevTitle = document.title;
-    document.title = `🔔 ${activeReminder.meeting.title} (${activeReminder.meeting.code}) — Toolstack Meetings`;
+    document.title = `🔔 ${activeReminder.meeting.title} (${activeReminder.meeting.code}) — Meetings`;
     return () => {
       document.title = prevTitle;
     };
@@ -640,9 +750,9 @@ function VideoCall({ inline = false }) {
   const handleTestNotification = () => {
     playReminderChime();
     showLocalNotification({
-      title: 'Toolstack Meetings — Test Alert',
+      title: 'Meetings — Test Alert',
       body: 'If you see this banner, macOS/browser notifications are working!',
-      tag: `toolstack-test-${Date.now()}`,
+      tag: `meetings-test-${Date.now()}`,
     });
   };
 
@@ -669,7 +779,78 @@ function VideoCall({ inline = false }) {
     setSearchParams({ room: roomCodeInput.trim().toUpperCase() });
   };
 
+  const closePipWindow = useCallback(() => {
+    if (pipWindowRef.current) {
+      try {
+        pipWindowRef.current.close();
+      } catch {}
+      pipWindowRef.current = null;
+    }
+    setPipContainer(null);
+  }, []);
+
+  const openPipWindow = useCallback(async () => {
+    if (!isJoined) return false;
+    if (pipWindowRef.current && !pipWindowRef.current.closed) {
+      pipWindowRef.current.focus();
+      return true;
+    }
+    if (typeof window === 'undefined' || !('documentPictureInPicture' in window)) {
+      return false;
+    }
+
+    try {
+      const pipWin = await window.documentPictureInPicture.requestWindow({
+        width: 340,
+        height: 270,
+      });
+      pipWindowRef.current = pipWin;
+
+      const styleEl = pipWin.document.createElement('style');
+      styleEl.textContent = `
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body { width: 100%; height: 100%; background: #0a0c10; color: #f0f3f9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; overflow: hidden; }
+        .vc-pip-shell { display: flex; flex-direction: column; width: 100%; height: 100%; padding: 8px; gap: 8px; background: #0a0c10; }
+        .vc-pip-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 700; color: #cbd5e1; }
+        .vc-pip-title { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .vc-pip-dot { width: 8px; height: 8px; border-radius: 50%; background: #10b981; flex-shrink: 0; }
+        .vc-pip-back-btn { display: inline-flex; align-items: center; gap: 4px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); color: #f0f3f9; border-radius: 999px; padding: 3px 9px; font-size: 11px; font-weight: 600; cursor: pointer; flex-shrink: 0; }
+        .vc-pip-back-btn:hover { background: rgba(255,255,255,0.16); }
+        .vc-pip-stage { position: relative; flex: 1; min-height: 0; border-radius: 12px; overflow: hidden; background: radial-gradient(circle at 50% 40%, #171b26, #05070c); border: 1px solid #262b3d; }
+        .vc-pip-video { position: absolute; inset: 0; width: 100%; height: 100%; }
+        .vc-pip-video video, .vc-pip-video div { width: 100% !important; height: 100% !important; object-fit: cover !important; }
+        .vc-pip-avatar-wrap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+        .vc-pip-avatar { width: 56px; height: 56px; border-radius: 50%; background: linear-gradient(135deg, #6366f1, #c084fc); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 800; }
+        .vc-pip-label { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: space-between; padding: 18px 10px 6px; background: linear-gradient(0deg, rgba(0,0,0,0.75), transparent); font-size: 12px; font-weight: 600; }
+        .vc-pip-count { font-size: 11px; color: #94a3b8; }
+        .vc-pip-controls { display: flex; align-items: center; justify-content: center; gap: 10px; }
+        .vc-pip-btn { width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.08); color: #f0f3f9; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+        .vc-pip-btn:hover:not(:disabled) { background: rgba(255,255,255,0.16); }
+        .vc-pip-btn.off { background: rgba(239,68,68,0.22); border-color: rgba(239,68,68,0.65); color: #f87171; }
+        .vc-pip-btn:disabled { opacity: 0.85; cursor: not-allowed; }
+        .vc-pip-btn.leave { background: linear-gradient(135deg, #ef4444, #b91c1c); border-color: transparent; color: #fff; transform: rotate(135deg); }
+      `;
+      pipWin.document.head.appendChild(styleEl);
+
+      const mountNode = pipWin.document.createElement('div');
+      mountNode.style.width = '100%';
+      mountNode.style.height = '100%';
+      pipWin.document.body.appendChild(mountNode);
+
+      pipWin.addEventListener('pagehide', () => {
+        pipWindowRef.current = null;
+        setPipContainer(null);
+      });
+
+      setPipContainer(mountNode);
+      return true;
+    } catch {
+      return false;
+    }
+  }, [isJoined]);
+
   const handleLeave = () => {
+    closePipWindow();
     leaveCall();
     setSearchParams({});
     setIsMinimized(false);
@@ -691,7 +872,7 @@ function VideoCall({ inline = false }) {
     if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
       try {
         await navigator.share({
-          title: 'Join Toolstack Meeting',
+          title: 'Join Meeting',
           text: `Join my meeting (${channelName})`,
           url,
         });
@@ -718,6 +899,37 @@ function VideoCall({ inline = false }) {
     return () => clearInterval(timer);
   }, [isJoined]);
   const callDurationSec = callStartedAt ? Math.max(0, Math.floor((now - callStartedAt) / 1000)) : 0;
+
+  // Show live call status in browser tab title and manage Google Meet-style Document PiP
+  // when switching away from / back to the meeting tab.
+  useEffect(() => {
+    if (!inline || !isJoined || !channelName) return undefined;
+    const prevTitle = document.title;
+    document.title = `🔴 ${channelName} (${formatCallDuration(callDurationSec)}) — Meetings`;
+    return () => {
+      document.title = prevTitle;
+    };
+  }, [inline, isJoined, channelName, callDurationSec]);
+
+  useEffect(() => {
+    if (!inline || !isJoined) {
+      closePipWindow();
+      return undefined;
+    }
+
+    const onVisibilityChange = () => {
+      if (document.hidden) {
+        openPipWindow();
+      } else {
+        closePipWindow();
+      }
+    };
+
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+    };
+  }, [inline, isJoined, openPipWindow, closePipWindow]);
 
   // While someone is sharing their screen, give the share the full main area at its real aspect
   // ratio and move all other participants into a vertical right sidebar (horizontal bottom strip on
@@ -1334,6 +1546,16 @@ function VideoCall({ inline = false }) {
             <button type="button" className="vc-btn-icon" onClick={() => setShowSettings(true)} title="Audio & video settings">
               <SettingsIcon size={15} />
             </button>
+            {typeof window !== 'undefined' && 'documentPictureInPicture' in window && (
+              <button
+                type="button"
+                className={`vc-btn-icon ${pipContainer ? 'active' : ''}`}
+                onClick={() => (pipContainer ? closePipWindow() : openPipWindow())}
+                title={pipContainer ? 'Close floating PiP window' : 'Pop out floating call window (stays visible across tabs)'}
+              >
+                <PictureInPictureIcon size={15} />
+              </button>
+            )}
             <button type="button" className="vc-btn-icon" onClick={() => setIsMinimized(true)} title="Minimize">
               <MinimizeIcon size={15} />
             </button>
@@ -1650,6 +1872,33 @@ function VideoCall({ inline = false }) {
           </div>
         </div>
       )}
+
+      {pipContainer &&
+        createPortal(
+          <PipCallView
+            channelName={channelName}
+            totalParticipants={totalParticipants}
+            callDurationText={formatCallDuration(callDurationSec)}
+            remoteParticipants={remoteParticipants}
+            screenSharingRemote={screenSharingRemote}
+            speakingUid={speakingUid}
+            userName={userName}
+            isMicMuted={isMicMuted}
+            isCameraOff={isCameraOff}
+            isScreenSharing={isScreenSharing}
+            hasMic={hasMic}
+            hasCamera={hasCamera}
+            toggleMic={toggleMic}
+            toggleCamera={toggleCamera}
+            playLocalVideoIn={playLocalVideoIn}
+            onBackToTab={() => {
+              closePipWindow();
+              window.focus();
+            }}
+            onLeave={handleLeave}
+          />,
+          pipContainer
+        )}
     </div>
   );
 }
