@@ -128,3 +128,6 @@ dist
 
 # Local Netlify folder
 .netlify
+
+# production
+/build
