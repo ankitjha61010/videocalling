@@ -1,4 +1,51 @@
 const STORAGE_KEY = 'toolstack_scheduled_meetings';
+const REMINDER_STORAGE_KEY = 'toolstack_meeting_reminders_sent';
+
+export function loadSentReminders() {
+  try {
+    const raw = localStorage.getItem(REMINDER_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+export function markReminderSent(meetingId, phase) {
+  try {
+    const current = loadSentReminders();
+    current[`${meetingId}:${phase}`] = Date.now();
+    localStorage.setItem(REMINDER_STORAGE_KEY, JSON.stringify(current));
+  } catch {}
+}
+
+export function playReminderChime() {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+    const ctx = new AudioCtx();
+    const now = ctx.currentTime;
+
+    [587.33, 880].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.14);
+      gain.gain.setValueAtTime(0.001, now + idx * 0.14);
+      gain.gain.exponentialRampToValueAtTime(0.08, now + idx * 0.14 + 0.03);
+      gain.gain.exponentialRampToValueAtTime(0.0001, now + idx * 0.14 + 0.35);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(now + idx * 0.14);
+      osc.stop(now + idx * 0.14 + 0.38);
+    });
+
+    setTimeout(() => {
+      ctx.close().catch(() => {});
+    }, 1000);
+  } catch {}
+}
 
 export function generateMeetingCode() {
   return 'MEET-' + Math.floor(1000 + Math.random() * 9000);

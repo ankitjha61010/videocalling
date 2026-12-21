@@ -28,6 +28,7 @@ import {
   TrashIcon,
   DownloadIcon,
   ZapIcon,
+  BellIcon,
 } from './icons';
 import {
   loadScheduledMeetings,
@@ -40,6 +41,9 @@ import {
   buildGoogleCalendarUrl,
   downloadMeetingIcs,
   buildInviteSummary,
+  loadSentReminders,
+  markReminderSent,
+  playReminderChime,
 } from './meetingSchedule';
 import './VideoCall.css';
 
@@ -320,6 +324,10 @@ function VideoCall({ inline = false }) {
   });
   const [copiedScheduleId, setCopiedScheduleId] = useState(null);
   const [copiedInviteSummary, setCopiedInviteSummary] = useState(false);
+  const [activeReminder, setActiveReminder] = useState(null);
+  const [notificationPermission, setNotificationPermission] = useState(() =>
+    typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
+  );
   const chatScrollRef = useRef(null);
   const prevChatLenRef = useRef(0);
 
@@ -462,12 +470,82 @@ function VideoCall({ inline = false }) {
     setCopiedInviteSummary(false);
   };
 
+  const requestNotificationPermission = async () => {
+    if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
+    try {
+      const result = await Notification.requestPermission();
+      setNotificationPermission(result);
+      return result;
+    } catch {
+      return Notification.permission;
+    }
+  };
+
+  // Check upcoming/live scheduled meetings every 10s to trigger in-app + browser notifications.
+  useEffect(() => {
+    if (!inline || scheduledMeetings.length === 0) return undefined;
+
+    const checkReminders = () => {
+      const nowMs = Date.now();
+      const sent = loadSentReminders();
+
+      for (const meeting of scheduledMeetings) {
+        if (isJoined && channelName === meeting.code) continue;
+        const startMs = new Date(meeting.scheduledAt).getTime();
+        if (Number.isNaN(startMs)) continue;
+
+        const diffMs = startMs - nowMs;
+        let phase = null;
+        if (diffMs <= 0 && diffMs >= -10 * 60 * 1000) {
+          phase = 'live';
+        } else if (diffMs > 0 && diffMs <= 5 * 60 * 1000) {
+          phase = 'soon';
+        }
+
+        if (!phase || sent[`${meeting.id}:${phase}`]) continue;
+
+        markReminderSent(meeting.id, phase);
+        const minutesLeft = Math.max(1, Math.ceil(diffMs / 60000));
+        setActiveReminder({ meeting, phase, minutesLeft });
+        playReminderChime();
+
+        if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'granted') {
+          try {
+            const titleText =
+              phase === 'live'
+                ? `Meeting starting now: ${meeting.title}`
+                : `Meeting in ${minutesLeft} min: ${meeting.title}`;
+            const notif = new Notification(titleText, {
+              body: `Code: ${meeting.code} · Click to join`,
+              icon: '/logo192.png',
+              tag: `${meeting.id}-${phase}`,
+            });
+            notif.onclick = () => {
+              window.focus();
+              notif.close();
+              handleJoinScheduledMeeting(meeting.code);
+            };
+          } catch {}
+        }
+        break;
+      }
+    };
+
+    checkReminders();
+    const interval = setInterval(checkReminders, 10000);
+    return () => clearInterval(interval);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inline, scheduledMeetings, isJoined, channelName]);
+
   const handleCreateScheduledMeeting = (e) => {
     e.preventDefault();
     if (!scheduleForm.date || !scheduleForm.time) return;
     const { meeting, meetings } = createScheduledMeeting(scheduleForm);
     setScheduledMeetings(meetings);
     setCreatedMeeting(meeting);
+    if (typeof window !== 'undefined' && 'Notification' in window && Notification.permission === 'default') {
+      requestNotificationPermission();
+    }
   };
 
   const handleDeleteScheduledMeeting = (id) => {
@@ -719,9 +797,30 @@ function VideoCall({ inline = false }) {
               <div className="vc-scheduled-section">
                 <div className="vc-scheduled-header">
                   <h4><CalendarIcon size={15} /> Scheduled Meetings ({scheduledMeetings.length})</h4>
-                  <button type="button" className="vc-btn-link" onClick={openScheduleModal}>
-                    + Schedule another
-                  </button>
+                  <div className="vc-scheduled-header-actions">
+                    {notificationPermission === 'default' && (
+                      <button
+                        type="button"
+                        className="vc-reminder-perm-btn"
+                        onClick={requestNotificationPermission}
+                      >
+                        <BellIcon size={13} /> Enable Alerts
+                      </button>
+                    )}
+                    {notificationPermission === 'granted' && (
+                      <span className="vc-reminder-perm-badge granted">
+                        <BellIcon size={12} /> Alerts On
+                      </span>
+                    )}
+                    {notificationPermission === 'denied' && (
+                      <span className="vc-reminder-perm-badge denied" title="Browser notifications are blocked; in-app reminders are still active">
+                        <BellIcon size={12} /> In-App Alerts Only
+                      </span>
+                    )}
+                    <button type="button" className="vc-btn-link" onClick={openScheduleModal}>
+                      + Schedule another
+                    </button>
+                  </div>
                 </div>
                 <div className="vc-scheduled-list">
                   {scheduledMeetings.map((meeting) => {
@@ -781,6 +880,46 @@ function VideoCall({ inline = false }) {
               </div>
             )}
           </div>
+
+          {activeReminder && (
+            <div className="vc-reminder-toast" role="alert">
+              <div className="vc-reminder-toast-icon">
+                <BellIcon size={18} />
+              </div>
+              <div className="vc-reminder-toast-body">
+                <div className="vc-reminder-toast-badge">
+                  {activeReminder.phase === 'live'
+                    ? 'Meeting Starting Now'
+                    : `Starting in ${activeReminder.minutesLeft} min`}
+                </div>
+                <div className="vc-reminder-toast-title">{activeReminder.meeting.title}</div>
+                <div className="vc-reminder-toast-meta">
+                  {formatMeetingDateTime(activeReminder.meeting.scheduledAt)} · {activeReminder.meeting.code}
+                </div>
+              </div>
+              <div className="vc-reminder-toast-actions">
+                <button
+                  type="button"
+                  className="vc-btn-primary vc-btn-sm"
+                  onClick={() => {
+                    const code = activeReminder.meeting.code;
+                    setActiveReminder(null);
+                    handleJoinScheduledMeeting(code);
+                  }}
+                >
+                  Join
+                </button>
+                <button
+                  type="button"
+                  className="vc-modal-close"
+                  onClick={() => setActiveReminder(null)}
+                  title="Dismiss"
+                >
+                  <XIcon size={14} />
+                </button>
+              </div>
+            </div>
+          )}
 
           {showScheduleModal && (
             <div className="vc-modal-backdrop" onClick={closeScheduleModal}>
