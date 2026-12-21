@@ -72,13 +72,13 @@ function RemoteTile({ user, isSpeaking, onClick, small }) {
     if (el && track && user.hasVideo) {
       try {
         track.play(el);
-      } catch {}
+      } catch { }
     }
     return () => {
       if (track) {
         try {
           track.stop();
-        } catch {}
+        } catch { }
       }
     };
   }, [user.videoTrack, user.hasVideo]);
@@ -116,6 +116,8 @@ export const VIRTUAL_BACKGROUND_PRESETS = [
 function LocalTile({
   className = '',
   registerLocalVideoEl,
+  playLocalVideoIn,
+  pipOpen = false,
   userName,
   isHost,
   isMicMuted,
@@ -125,12 +127,28 @@ function LocalTile({
   onClick,
   small,
 }) {
+  const localElRef = useRef(null);
+
+  const setRefs = useCallback(
+    (el) => {
+      localElRef.current = el;
+      registerLocalVideoEl(el);
+    },
+    [registerLocalVideoEl]
+  );
+
+  useEffect(() => {
+    if (!pipOpen && localElRef.current && playLocalVideoIn && (!isCameraOff || isScreenSharing)) {
+      playLocalVideoIn(localElRef.current);
+    }
+  }, [pipOpen, playLocalVideoIn, isCameraOff, isScreenSharing]);
+
   return (
     <div
       className={`vc-tile vc-tile-local ${className} ${isSpeaking ? 'vc-tile-speaking' : ''} ${small ? 'vc-tile-small' : ''}`}
       onClick={onClick}
     >
-      <div className="vc-tile-video" ref={registerLocalVideoEl} />
+      <div className="vc-tile-video" ref={setRefs} />
       {isCameraOff && !isScreenSharing && (
         <div className="vc-tile-avatar-fallback">
           <span className="vc-avatar-circle">{(userName || '?').charAt(0).toUpperCase()}</span>
@@ -313,11 +331,11 @@ function PipCallView({
     if (showRemoteVideo && activeRemote?.videoTrack) {
       try {
         activeRemote.videoTrack.play(el);
-      } catch {}
+      } catch { }
       return () => {
         try {
           activeRemote.videoTrack.stop();
-        } catch {}
+        } catch { }
       };
     }
 
@@ -638,7 +656,7 @@ function VideoCall({ inline = false }) {
   // Register lightweight Service Worker for reliable local OS notifications in background tabs.
   useEffect(() => {
     if (!inline || typeof navigator === 'undefined' || !('serviceWorker' in navigator)) return undefined;
-    navigator.serviceWorker.register('/sw.js').catch(() => {});
+    navigator.serviceWorker.register('/sw.js').catch(() => { });
 
     const onSwMessage = (event) => {
       if (event.data?.type === 'JOIN_MEETING' && event.data.code) {
@@ -761,13 +779,13 @@ function VideoCall({ inline = false }) {
   };
 
   const handleCopyScheduledLink = (meeting) => {
-    navigator.clipboard?.writeText(buildMeetingInviteUrl(meeting)).catch(() => {});
+    navigator.clipboard?.writeText(buildMeetingInviteUrl(meeting)).catch(() => { });
     setCopiedScheduleId(meeting.id);
     setTimeout(() => setCopiedScheduleId((prev) => (prev === meeting.id ? null : prev)), 2000);
   };
 
   const handleCopyInviteDetails = (meeting) => {
-    navigator.clipboard?.writeText(buildInviteSummary(meeting)).catch(() => {});
+    navigator.clipboard?.writeText(buildInviteSummary(meeting)).catch(() => { });
     setCopiedInviteSummary(true);
     setTimeout(() => setCopiedInviteSummary(false), 2500);
   };
@@ -783,7 +801,7 @@ function VideoCall({ inline = false }) {
     if (pipWindowRef.current) {
       try {
         pipWindowRef.current.close();
-      } catch {}
+      } catch { }
       pipWindowRef.current = null;
     }
     setPipContainer(null);
@@ -877,7 +895,7 @@ function VideoCall({ inline = false }) {
           url,
         });
         return;
-      } catch {}
+      } catch { }
     }
     copyInviteLink();
   };
@@ -1470,6 +1488,8 @@ function VideoCall({ inline = false }) {
           {isScreenSharing ? (
             <LocalTile
               registerLocalVideoEl={registerLocalVideoEl}
+              playLocalVideoIn={playLocalVideoIn}
+              pipOpen={Boolean(pipContainer)}
               userName={userName}
               isHost={isHost}
               isMicMuted={isMicMuted}
@@ -1483,6 +1503,8 @@ function VideoCall({ inline = false }) {
           ) : (
             <LocalTile
               registerLocalVideoEl={registerLocalVideoEl}
+              playLocalVideoIn={playLocalVideoIn}
+              pipOpen={Boolean(pipContainer)}
               userName={userName}
               isHost={isHost}
               isMicMuted={isMicMuted}
@@ -1575,6 +1597,8 @@ function VideoCall({ inline = false }) {
                 <LocalTile
                   className="vc-spotlight-screen"
                   registerLocalVideoEl={registerLocalVideoEl}
+                  playLocalVideoIn={playLocalVideoIn}
+                  pipOpen={Boolean(pipContainer)}
                   userName={userName}
                   isHost={isHost}
                   isMicMuted={isMicMuted}
@@ -1597,6 +1621,8 @@ function VideoCall({ inline = false }) {
                   <LocalTile
                     small
                     registerLocalVideoEl={registerLocalVideoEl}
+                    playLocalVideoIn={playLocalVideoIn}
+                    pipOpen={Boolean(pipContainer)}
                     userName={userName}
                     isHost={isHost}
                     isMicMuted={isMicMuted}
@@ -1633,6 +1659,8 @@ function VideoCall({ inline = false }) {
           >
             <LocalTile
               registerLocalVideoEl={registerLocalVideoEl}
+              playLocalVideoIn={playLocalVideoIn}
+              pipOpen={Boolean(pipContainer)}
               userName={userName}
               isHost={isHost}
               isMicMuted={isMicMuted}
