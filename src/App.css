@@ -1,0 +1,265 @@
+/* Dark Theme (default) & Design Tokens */
+:root {
+  --bg-primary: #0a0c10;
+  --bg-surface: #12151e;
+  --bg-panel: #171b26;
+  --bg-panel-header: #1e2230;
+  --border-color: #262b3d;
+  --border-highlight: #3b4259;
+  --text-primary: #f0f3f9;
+  --text-secondary: #8c93a8;
+  --text-muted: #7d84a0;
+  --accent-cyan: #38bdf8;
+  --accent-blue: #6366f1;
+  --accent-purple: #c084fc;
+  --accent-pink: #f472b6;
+  --accent-green: #10b981;
+  --accent-red: #ef4444;
+  --accent-yellow: #f59e0b;
+  --header-bg: rgba(18, 21, 30, 0.85);
+  --app-bg-gradient: radial-gradient(circle at 50% 0%, #171c2d 0%, #0a0c10 70%);
+}
+
+[data-theme='light'] {
+  --bg-primary: #f8fafc;
+  --bg-surface: #ffffff;
+  --bg-panel: #f1f5f9;
+  --bg-panel-header: #e2e8f0;
+  --border-color: #cbd5e1;
+  --border-highlight: #94a3b8;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #5b6b82;
+  --accent-cyan: #0369a1;
+  --accent-blue: #4f46e5;
+  --accent-purple: #7c3aed;
+  --accent-pink: #db2777;
+  --accent-green: #047857;
+  --accent-red: #dc2626;
+  --accent-yellow: #b45309;
+  --header-bg: rgba(255, 255, 255, 0.9);
+  --app-bg-gradient: radial-gradient(circle at 50% 0%, #e0f2fe 0%, #f8fafc 70%);
+}
+
+[data-theme='dracula'] {
+  --bg-primary: #0d0b14;
+  --bg-surface: #17131f;
+  --bg-panel: #1e1828;
+  --bg-panel-header: #241d31;
+  --border-color: #322842;
+  --border-highlight: #4a3b5c;
+  --text-primary: #f4eefc;
+  --text-secondary: #a68fc4;
+  --text-muted: #9a8bb5;
+  --accent-cyan: #ff79c6;
+  --accent-blue: #bd93f9;
+  --accent-purple: #bd93f9;
+  --accent-pink: #ff79c6;
+  --accent-green: #50fa7b;
+  --accent-red: #ff5555;
+  --accent-yellow: #f1fa8c;
+  --header-bg: rgba(23, 19, 31, 0.85);
+  --app-bg-gradient: radial-gradient(circle at 50% 0%, #241d31 0%, #0d0b14 70%);
+}
+
+[data-theme='sepia'] {
+  --bg-primary: #f4ecd8;
+  --bg-surface: #fbf3e3;
+  --bg-panel: #eee0c4;
+  --bg-panel-header: #e8d9b8;
+  --border-color: #d8c6a0;
+  --border-highlight: #c2ab7c;
+  --text-primary: #3b2f1e;
+  --text-secondary: #6b5a3e;
+  --text-muted: #7a6647;
+  --accent-cyan: #0f766e;
+  --accent-blue: #b45309;
+  --accent-purple: #9d174d;
+  --accent-pink: #be185d;
+  --accent-green: #4d7c0f;
+  --accent-red: #b91c1c;
+  --accent-yellow: #8f5a08;
+  --header-bg: rgba(251, 243, 227, 0.9);
+  --app-bg-gradient: radial-gradient(circle at 50% 0%, #eee0c4 0%, #f4ecd8 70%);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
+}
+
+.meetings-app {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--app-bg-gradient);
+}
+
+.meetings-header {
+  position: sticky;
+  top: 0;
+  z-index: 100;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.7rem 1.5rem;
+  background: var(--header-bg);
+  backdrop-filter: blur(12px);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.meetings-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.55rem;
+  text-decoration: none;
+  color: var(--text-primary);
+}
+
+.meetings-logo {
+  width: 28px;
+  height: 28px;
+}
+
+.meetings-brand-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.meetings-brand-badge {
+  font-size: 0.68rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+  background: linear-gradient(135deg, var(--accent-blue), var(--accent-cyan));
+  color: #fff;
+}
+
+.meetings-header-right {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.meetings-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.meetings-page-wrapper {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 1rem;
+  min-height: 0;
+}
+
+.meetings-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  min-height: 0;
+}
+
+/* Theme switcher */
+.theme-switcher {
+  position: relative;
+}
+
+.theme-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  padding: 0.42rem 0.8rem;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: var(--bg-panel);
+  color: var(--text-primary);
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.theme-toggle-btn:hover {
+  border-color: var(--border-highlight);
+}
+
+.theme-switcher-menu {
+  position: absolute;
+  top: calc(100% + 0.45rem);
+  right: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0.35rem;
+  min-width: 150px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.35);
+}
+
+.theme-switcher-option {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  padding: 0.45rem 0.65rem;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  font-size: 0.82rem;
+  cursor: pointer;
+  text-align: left;
+}
+
+.theme-switcher-option:hover,
+.theme-switcher-option.active {
+  background: var(--bg-panel);
+}
+
+.theme-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+}
+
+.theme-switcher-label {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.theme-switcher-check {
+  color: var(--accent-cyan);
+  font-weight: 800;
+}
+
+@media (max-width: 640px) {
+  .meetings-header {
+    padding: 0.6rem 1rem;
+  }
+
+  .meetings-page-wrapper {
+    padding: 0.65rem;
+  }
+}

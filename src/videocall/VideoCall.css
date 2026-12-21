@@ -1,0 +1,1397 @@
+.vc-root {
+  display: flex;
+  flex-direction: column;
+  min-height: 70vh;
+  color: var(--text-primary, #f0f3f9);
+}
+
+@keyframes vcFadeIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes vcSpeakingPulse {
+
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px var(--accent-green, #10b981), 0 0 18px 2px rgba(16, 185, 129, 0.55);
+  }
+
+  50% {
+    box-shadow: 0 0 0 2px var(--accent-green, #10b981), 0 0 28px 6px rgba(16, 185, 129, 0.75);
+  }
+}
+
+/* ---------- Lobby (start / join) ---------- */
+/* justify-content was `center` before, but that vertically centers inside .tool-main-content's
+   fixed height — on any window shorter than the lobby card's natural height (~700px, common on
+   real laptops), the centered card overflows upward past its own container and renders behind
+   the site's sticky header with no way to scroll up to it. flex-start + its own scroll region
+   keeps the card fully reachable no matter how short the viewport is. */
+.vc-lobby {
+  align-items: center;
+  justify-content: center;
+  padding: 0.5rem 1rem;
+  height: 100%;
+  overflow-y: auto;
+}
+
+.vc-lobby-card {
+  width: 100%;
+  max-width: 640px;
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0)), var(--bg-panel, #171b26);
+  border: 1px solid var(--border-color, #262b3d);
+  border-radius: 16px;
+  padding: 1rem 1.25rem;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35), 0 0 0 1px rgba(99, 102, 241, 0.06) inset;
+  animation: vcFadeIn 0.25s ease-out;
+}
+
+/* Two-column "ready to join" layout — your live camera preview alongside the actual options,
+   the way Meet's own pre-join screen is laid out, instead of a bare vertical form. */
+.vc-lobby-card.vc-lobby-split {
+  max-width: 960px;
+  display: grid;
+  grid-template-columns: 1.05fr 1fr;
+  gap: 1.15rem;
+  align-items: start;
+}
+
+.vc-lobby-preview-col {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.vc-lobby-preview-tile {
+  aspect-ratio: 16 / 9;
+  max-height: 210px;
+  width: 100%;
+}
+
+.vc-lobby-preview-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+}
+
+.vc-lobby-options-col {
+  min-width: 0;
+}
+
+@media (max-width: 760px) {
+  .vc-lobby-card.vc-lobby-split {
+    grid-template-columns: 1fr;
+  }
+
+  .vc-lobby-preview-tile {
+    aspect-ratio: 16 / 10;
+  }
+}
+
+.vc-lobby-card h2 {
+  margin: 0 0 0.4rem 0;
+  font-size: 1.5rem;
+  background: linear-gradient(90deg, var(--accent-blue, #6366f1), var(--accent-cyan, #38bdf8));
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  display: inline-block;
+}
+
+.vc-lobby-intro {
+  color: var(--text-secondary, #94a3b8);
+  margin: 0 0 0.75rem 0;
+  font-size: 0.85rem;
+}
+
+.vc-form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  margin-bottom: 0.6rem;
+}
+
+.vc-form-group label {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: var(--text-secondary, #94a3b8);
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.vc-field-label svg {
+  color: var(--accent-cyan, #38bdf8);
+}
+
+.vc-card-title-icon {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.vc-card-title-icon svg {
+  color: var(--accent-cyan, #38bdf8);
+}
+
+.vc-btn-with-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+}
+
+.vc-text-input {
+  background: var(--bg-surface, #12151e);
+  border: 1px solid var(--border-color, #262b3d);
+  color: var(--text-primary, #f0f3f9);
+  border-radius: 8px;
+  padding: 0.5rem 0.7rem;
+  font-size: 0.85rem;
+  width: 100%;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.vc-text-input:focus {
+  outline: none;
+  border-color: var(--accent-blue, #6366f1);
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.2);
+}
+
+.vc-text-input.uppercase {
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  font-weight: 700;
+}
+
+.vc-error-banner {
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+  border-radius: 8px;
+  padding: 0.45rem 0.7rem;
+  font-size: 0.78rem;
+  margin-bottom: 0.6rem;
+}
+
+.vc-device-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  margin-bottom: 0.4rem;
+}
+
+.vc-device-selects-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 0.5rem;
+}
+
+.vc-device-fields select.vc-text-input {
+  cursor: pointer;
+}
+
+.vc-device-fields select.vc-text-input:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.vc-lobby-choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.75rem;
+}
+
+.vc-lobby-choices.single-choice {
+  grid-template-columns: 1fr;
+  max-width: 380px;
+  margin: 0 auto;
+}
+
+.vc-choice-card {
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-color, #262b3d);
+  border-radius: 12px;
+  padding: 0.85rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.45rem;
+  transition: border-color 0.2s ease, transform 0.2s ease;
+}
+
+.vc-choice-card:hover {
+  border-color: rgba(99, 102, 241, 0.4);
+  transform: translateY(-2px);
+}
+
+.vc-choice-card h4 {
+  margin: 0;
+  font-size: 0.92rem;
+}
+
+.vc-choice-card p {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--text-secondary, #94a3b8);
+  flex: 1;
+  line-height: 1.35;
+}
+
+.vc-btn-primary,
+.vc-btn-accent {
+  border: none;
+  border-radius: 8px;
+  padding: 0.55rem 0.85rem;
+  font-weight: 700;
+  cursor: pointer;
+  font-size: 0.85rem;
+  transition: transform 0.15s ease, box-shadow 0.15s ease, opacity 0.15s ease;
+}
+
+.vc-btn-primary {
+  background: linear-gradient(135deg, var(--accent-blue, #6366f1), #818cf8);
+  color: #fff;
+  box-shadow: 0 8px 20px rgba(99, 102, 241, 0.35);
+}
+
+.vc-btn-accent {
+  background: linear-gradient(135deg, var(--accent-cyan, #38bdf8), #22d3ee);
+  color: #06131c;
+  box-shadow: 0 8px 20px rgba(56, 189, 248, 0.3);
+}
+
+.vc-btn-primary:not(:disabled):hover,
+.vc-btn-accent:not(:disabled):hover {
+  transform: translateY(-1px);
+}
+
+.vc-btn-primary:disabled,
+.vc-btn-accent:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.vc-btn-primary.full-width {
+  width: 100%;
+}
+
+.vc-join-input-row {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.vc-join-input-row .vc-text-input {
+  width: 100%;
+}
+
+.vc-join-input-row .vc-btn-accent {
+  width: 100%;
+}
+
+/* ---------- In-call ---------- */
+/* A real call deserves the whole screen, the way Meet/Zoom take it — cramming the video grid
+   into whatever height happens to be left in a scrolling tool page (ads and docs included) is
+   exactly what made it look sparse with dead space below. This takes over the full viewport for
+   as long as you're in a call and hands it back the moment you leave. Row layout, not column: the
+   participants panel is a flex sibling of the main call column, so opening it shrinks the video
+   area to make room instead of floating on top and covering it. */
+.vc-in-call {
+  position: fixed;
+  inset: 0;
+  z-index: 4000;
+  display: flex;
+  flex-direction: row;
+  background: #0a0c10;
+  overflow: hidden;
+}
+
+.vc-audio-unlock-banner {
+  align-self: center;
+  background: linear-gradient(135deg, var(--accent-cyan, #38bdf8), #22d3ee);
+  color: #06131c;
+  border: none;
+  border-radius: 999px;
+  padding: 0.55rem 1.1rem;
+  font-weight: 700;
+  font-size: 0.85rem;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(56, 189, 248, 0.35);
+  animation: vc-audio-unlock-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes vc-audio-unlock-pulse {
+
+  0%,
+  100% {
+    transform: scale(1);
+  }
+
+  50% {
+    transform: scale(1.04);
+  }
+}
+
+.vc-call-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  min-width: 0;
+  min-height: 0;
+}
+
+.vc-call-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.7rem 1rem;
+  background: rgba(255, 255, 255, 0.04);
+  backdrop-filter: blur(12px);
+  border: 1px solid var(--border-color, #262b3d);
+  border-radius: 14px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.vc-call-room-info {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  font-size: 0.85rem;
+}
+
+.vc-room-code-tag {
+  font-weight: 800;
+  /* Fixed — see .vc-participant-count above; a theme's darker purple/pink (e.g. sepia) reads as
+     near-invisible gradient text on this always-dark header. */
+  background: linear-gradient(90deg, #c084fc, #f472b6);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.vc-participant-count {
+  /* Fixed, not theme-driven: it sits on .vc-call-header's own dark glass background, which
+     stays dark in every site theme (this in-call chrome is deliberately Zoom/Meet-style dark
+     regardless of the app's light/sepia/dracula theme) — a theme color here could turn dark on
+     dark and disappear the way the icons below did before this was pinned. */
+  color: #10b981;
+  font-weight: 700;
+  font-size: 0.72rem;
+  background: rgba(16, 185, 129, 0.12);
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+}
+
+/* Same duration for every participant, host included — see CallRoomManager's startedAt. */
+.vc-call-timer {
+  /* Fixed — see .vc-participant-count above. */
+  color: #94a3b8;
+  font-weight: 700;
+  font-size: 0.72rem;
+  background: rgba(255, 255, 255, 0.06);
+  padding: 0.2rem 0.55rem;
+  border-radius: 999px;
+  font-variant-numeric: tabular-nums;
+}
+
+.vc-host-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.82rem;
+  color: var(--text-secondary, #94a3b8);
+  background: rgba(192, 132, 252, 0.1);
+  border: 1px solid rgba(192, 132, 252, 0.25);
+  border-radius: 10px;
+  padding: 0.5rem 0.7rem;
+  margin-bottom: 0.3rem;
+}
+
+.vc-host-banner strong {
+  color: var(--text-primary, #f0f3f9);
+}
+
+.vc-call-header-actions {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.vc-btn-icon {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  /* Fixed — see .vc-participant-count above; only ever used in the always-dark call header. */
+  color: #f0f3f9;
+  border-radius: 999px;
+  padding: 0.45rem 0.75rem;
+  font-size: 0.78rem;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.15s ease;
+}
+
+.vc-btn-icon:hover {
+  background: rgba(255, 255, 255, 0.14);
+  transform: translateY(-1px);
+}
+
+.vc-btn-icon.active {
+  background: rgba(99, 102, 241, 0.28);
+  border-color: rgba(99, 102, 241, 0.55);
+}
+
+/* Tiles stretch to fill both grid axes (no fixed aspect-ratio) rather than sitting at a capped
+   16:9 size with dead space around them — the inner video's object-fit: cover crops to whatever
+   shape that ends up being, the same way Meet's own dynamically-sized tiles work. */
+.vc-video-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 0.85rem;
+  flex: 1;
+  min-height: 0;
+}
+
+/* Alone in the call, filling the whole screen at a stretched aspect ratio looks worse than a
+   real 16:9 frame centered in the available space — so solo is the one case that keeps a fixed
+   ratio instead of stretching. */
+.vc-video-grid.vc-grid-solo {
+  grid-template-columns: minmax(0, min(90%, calc((100vh - 9rem) * 16 / 9)));
+  justify-content: center;
+  align-content: center;
+}
+
+.vc-video-grid.vc-grid-solo .vc-tile {
+  aspect-ratio: 16 / 9;
+}
+
+/* Four people is exactly where auto-fit's minmax(260px, 1fr) stops looking like a call and
+   starts looking like a filmstrip — on any normal desktop width, four 260px tiles fit in one
+   flat row instead of the 2x2 grid Zoom/Meet use. Forcing a fixed 2x2 here (and capping wider
+   calls to 3 columns below) keeps every tile a similar, sensibly-sized square instead of one
+   getting thinner every time someone else joins. */
+.vc-video-grid.vc-grid-quad {
+  grid-template-columns: repeat(2, 1fr);
+  grid-template-rows: repeat(2, 1fr);
+}
+
+.vc-video-grid.vc-grid-many {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+/* Screen-share layout: participants move to a vertical left sidebar and the shared screen
+   takes the full remaining space at its real aspect ratio (never cropped — object-fit: contain). */
+.vc-video-grid.vc-grid-spotlight {
+  display: flex;
+  flex-direction: row;
+  align-items: stretch;
+  gap: 0.75rem;
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+  width: 100%;
+}
+
+.vc-spotlight-strip {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+  width: 210px;
+  flex: 0 0 210px;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-right: 0.2rem;
+  scrollbar-width: thin;
+}
+
+.vc-spotlight-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  border-radius: 16px;
+  background: #000;
+}
+
+.vc-spotlight-main .vc-tile {
+  width: 100%;
+  height: 100%;
+  cursor: default;
+  background: #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vc-spotlight-main .vc-tile:hover {
+  transform: none;
+}
+
+.vc-spotlight-main .vc-tile-video {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.vc-spotlight-main .vc-tile-video video,
+.vc-spotlight-main .vc-tile-video canvas,
+.vc-spotlight-main .vc-tile-video div {
+  width: 100% !important;
+  height: 100% !important;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain !important;
+  background: #000;
+}
+
+.vc-spotlight-strip .vc-tile-small {
+  flex: 0 0 auto;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 16 / 9;
+}
+
+.vc-tile-small .vc-avatar-circle {
+  width: 44px;
+  height: 44px;
+  font-size: 1.15rem;
+}
+
+@media (max-width: 960px) and (min-width: 641px) {
+  .vc-spotlight-strip {
+    width: 168px;
+    flex: 0 0 168px;
+  }
+}
+
+.vc-tile {
+  position: relative;
+  min-height: 0;
+  background: linear-gradient(160deg, #11141c, #05070c);
+  border: 1px solid var(--border-color, #262b3d);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+  animation: vcFadeIn 0.25s ease-out;
+  transition: box-shadow 0.25s ease, border-color 0.25s ease, transform 0.15s ease;
+  cursor: pointer;
+}
+
+.vc-tile:hover {
+  transform: scale(1.01);
+}
+
+.vc-tile-local {
+  border-color: rgba(56, 189, 248, 0.5);
+  box-shadow: 0 0 0 1px rgba(56, 189, 248, 0.35), 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+.vc-tile-speaking {
+  animation: vcSpeakingPulse 1.6s ease-in-out infinite;
+  border-color: var(--accent-green, #10b981);
+}
+
+.vc-tile-video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.vc-tile-video video,
+.vc-tile-video canvas,
+.vc-tile-video div {
+  width: 100% !important;
+  height: 100% !important;
+  object-fit: cover;
+}
+
+.vc-tile-avatar-fallback {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 40%, #171b26, #05070c);
+}
+
+.vc-avatar-circle {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent-blue, #6366f1), var(--accent-purple, #c084fc));
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.7rem;
+  font-weight: 800;
+  box-shadow: 0 8px 24px rgba(99, 102, 241, 0.4);
+}
+
+.vc-avatar-circle.small {
+  width: 34px;
+  height: 34px;
+  font-size: 0.9rem;
+  box-shadow: none;
+}
+
+.vc-tile-host-badge {
+  position: absolute;
+  top: 0.55rem;
+  right: 0.55rem;
+  background: linear-gradient(90deg, var(--accent-purple, #c084fc), var(--accent-pink, #f472b6));
+  color: #1a0f24;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+}
+
+.vc-tile-label {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  background: linear-gradient(0deg, rgba(0, 0, 0, 0.75), rgba(0, 0, 0, 0));
+  color: #fff;
+  padding: 1.4rem 0.7rem 0.5rem 0.7rem;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.vc-tile-name {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vc-tile-muted-icon {
+  flex-shrink: 0;
+  background: rgba(239, 68, 68, 0.85);
+  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.65rem;
+}
+
+.vc-controls-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.9rem;
+  padding: 0.85rem;
+  background: rgba(255, 255, 255, 0.06);
+  backdrop-filter: blur(14px);
+  border: 1px solid var(--border-color, #262b3d);
+  border-radius: 999px;
+  flex-shrink: 0;
+  width: fit-content;
+  margin: 0 auto;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+.vc-control-btn {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  border: 1px solid var(--border-color, #262b3d);
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--text-primary, #f0f3f9);
+  font-size: 1.25rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.vc-control-btn:hover {
+  transform: translateY(-2px);
+  background: rgba(255, 255, 255, 0.14);
+}
+
+/* .vc-control-btn's own color/border above are theme vars, which is correct for the one place
+   this class is also used outside a call — the lobby preview controls, which sit on the themed
+   lobby card. In-call, though, these buttons always sit on hardcoded-dark backgrounds (the
+   in-call view and the mini-call widget never follow the site theme, same as .vc-btn-icon
+   above), so a dark theme's text-primary made them invisible here. Fixed for these two contexts
+   specifically rather than changing the shared class. */
+.vc-controls-bar .vc-control-btn,
+.vc-mini-call-controls .vc-control-btn {
+  border-color: rgba(255, 255, 255, 0.15);
+  color: #f0f3f9;
+}
+
+.vc-control-btn.off {
+  background: rgba(239, 68, 68, 0.22);
+  border-color: rgba(239, 68, 68, 0.5);
+  box-shadow: 0 0 16px rgba(239, 68, 68, 0.25);
+}
+
+.vc-control-btn.active {
+  background: rgba(56, 189, 248, 0.24);
+  border-color: rgba(56, 189, 248, 0.55);
+  box-shadow: 0 0 16px rgba(56, 189, 248, 0.3);
+}
+
+.vc-control-btn.small {
+  width: 34px;
+  height: 34px;
+  font-size: 0.9rem;
+}
+
+/* ---------- Minimized "mini call" widget ---------- */
+/* Floats over whatever's on screen instead of the call taking the whole viewport — draggable via
+   the top bar, default bottom-right until the user actually moves it (see dragPos in VideoCall.js).
+   z-index sits above the app's own nav/page chrome but below the side-panel scrim (9990) and the
+   in-call view itself (4000, moot here since this replaces it entirely while minimized). */
+.vc-mini-call {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  width: 260px;
+  z-index: 5000;
+  background: #0d0f16;
+  border: 1px solid var(--border-color, #262b3d);
+  border-radius: 14px;
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.vc-mini-call-dragbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.45rem 0.6rem;
+  background: rgba(255, 255, 255, 0.06);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.vc-mini-call-dragbar:active {
+  cursor: grabbing;
+}
+
+.vc-mini-call-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  /* Fixed — see .vc-participant-count above; the mini-call widget is always dark. */
+  color: #94a3b8;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.vc-mini-call-expand {
+  flex-shrink: 0;
+  background: transparent;
+  border: none;
+  /* Fixed — see .vc-participant-count above; the mini-call widget is always dark. */
+  color: #f0f3f9;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  padding: 0.15rem;
+}
+
+.vc-mini-call-video {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 10;
+}
+
+.vc-mini-call-video .vc-tile {
+  width: 100%;
+  height: 100%;
+  border-radius: 0;
+  border: none;
+  cursor: pointer;
+}
+
+.vc-mini-call-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  padding: 0.5rem;
+}
+
+.vc-leave-btn {
+  background: linear-gradient(135deg, var(--accent-red, #ef4444), #b91c1c);
+  border-color: transparent;
+  color: #fff;
+  transform: rotate(135deg);
+  box-shadow: 0 8px 22px rgba(239, 68, 68, 0.45);
+}
+
+.vc-leave-btn:hover {
+  transform: rotate(135deg) translateY(-2px);
+}
+
+/* ---------- Participants modal ---------- */
+.vc-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9990;
+  padding: 1rem;
+}
+
+.vc-modal-card {
+  width: 100%;
+  max-width: 420px;
+  max-height: 80vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-surface, #12151e);
+  border: 1px solid var(--border-color, #262b3d);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+  animation: vcFadeIn 0.2s ease-out;
+}
+
+.vc-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 1.2rem;
+  background: var(--bg-panel-header, #1e2230);
+  border-bottom: 1px solid var(--border-color, #262b3d);
+}
+
+.vc-modal-header h3 {
+  margin: 0;
+  font-size: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.vc-modal-close {
+  background: rgba(255, 255, 255, 0.08);
+  border: none;
+  color: var(--text-primary, #f0f3f9);
+  font-size: 0.9rem;
+  cursor: pointer;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+}
+
+.vc-modal-body {
+  padding: 0.85rem 1.2rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.vc-modal-empty {
+  color: var(--text-secondary, #94a3b8);
+  font-size: 0.85rem;
+  margin: 0.5rem 0;
+}
+
+.vc-participant-row {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  padding: 0.45rem 0;
+}
+
+.vc-participant-name {
+  flex: 1;
+  font-size: 0.88rem;
+}
+
+.vc-host-tag {
+  background: rgba(192, 132, 252, 0.18);
+  color: var(--accent-purple, #c084fc);
+  font-size: 0.65rem;
+  font-weight: 800;
+  padding: 0.15rem 0.45rem;
+  border-radius: 999px;
+}
+
+.vc-modal-actions {
+  padding: 0.9rem 1.2rem;
+  border-top: 1px solid var(--border-color, #262b3d);
+}
+
+/* ---------- Participants side panel ---------- */
+/* On desktop this is a flex sibling of .vc-call-main (see .vc-in-call above) that PUSHES the
+   call's width when it opens, instead of floating on top and covering the last video tile the
+   way an absolutely-positioned overlay did. Always mounted (not conditionally rendered) so the
+   width transition has something to animate between; the inner wrapper holds a fixed width so
+   its content doesn't itself squish/reflow while the outer width animates open/closed. */
+.vc-side-panel {
+  width: 0;
+  flex-shrink: 0;
+  overflow: hidden;
+  background: var(--bg-surface, #12151e);
+  border-left: 1px solid var(--border-color, #262b3d);
+  transition: width 0.25s ease;
+}
+
+.vc-side-panel.open {
+  width: min(320px, 30vw);
+}
+
+.vc-side-panel-inner {
+  width: 320px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+}
+
+.vc-side-panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 1rem 1.2rem;
+  background: var(--bg-panel-header, #1e2230);
+  border-bottom: 1px solid var(--border-color, #262b3d);
+  flex-shrink: 0;
+}
+
+.vc-side-panel-header h3 {
+  margin: 0;
+  font-size: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  white-space: nowrap;
+}
+
+.vc-side-panel-tabs {
+  display: flex;
+  gap: 0.3rem;
+}
+
+.vc-panel-tab-btn {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  background: transparent;
+  border: none;
+  color: var(--text-secondary, #94a3b8);
+  font-size: 0.82rem;
+  font-weight: 700;
+  padding: 0.35rem 0.6rem;
+  border-radius: 8px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.vc-panel-tab-btn:hover {
+  color: var(--text-primary, #f0f3f9);
+}
+
+.vc-panel-tab-btn.active {
+  color: var(--text-primary, #f0f3f9);
+  background: rgba(99, 102, 241, 0.22);
+}
+
+.vc-side-panel-body {
+  padding: 0.85rem 1.2rem;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  flex: 1;
+  min-height: 0;
+}
+
+.vc-side-panel-body.vc-panel-body-chat {
+  padding: 0;
+  gap: 0;
+  overflow: hidden;
+}
+
+.vc-chat-messages {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0.85rem 1.2rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.vc-chat-item {
+  display: flex;
+}
+
+.vc-chat-item.my-msg {
+  justify-content: flex-end;
+}
+
+.vc-chat-bubble {
+  max-width: 85%;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--border-color, #262b3d);
+  border-radius: 12px;
+  padding: 0.5rem 0.7rem;
+}
+
+.vc-chat-item.my-msg .vc-chat-bubble {
+  background: rgba(99, 102, 241, 0.2);
+  border-color: rgba(99, 102, 241, 0.45);
+}
+
+.vc-chat-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.6rem;
+  margin-bottom: 0.15rem;
+}
+
+.vc-chat-sender {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--accent-blue, #6366f1);
+}
+
+.vc-chat-time {
+  font-size: 0.65rem;
+  color: var(--text-secondary, #94a3b8);
+  white-space: nowrap;
+}
+
+.vc-chat-text {
+  font-size: 0.85rem;
+  line-height: 1.4;
+  word-break: break-word;
+}
+
+.vc-chat-form {
+  display: flex;
+  gap: 0.5rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--border-color, #262b3d);
+  flex-shrink: 0;
+}
+
+.vc-chat-form .vc-text-input {
+  flex: 1;
+}
+
+.vc-chat-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #ef4444;
+  color: #fff;
+  font-size: 0.62rem;
+  font-weight: 800;
+  border-radius: 999px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 0.3rem;
+  margin-left: 0.25rem;
+}
+
+/* Only meaningful on mobile (see media query) — tapping outside the panel closes it there,
+   since there's no spare width to push into on a small screen. */
+.vc-side-panel-scrim {
+  display: none;
+}
+
+/* ---------- Responsive (mobile web) ---------- */
+@media (max-width: 640px) {
+  .vc-lobby-card {
+    padding: 1.5rem;
+  }
+
+  .vc-lobby-choices {
+    grid-template-columns: 1fr;
+  }
+
+  .vc-video-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .vc-video-grid.vc-grid-solo {
+    grid-template-columns: 1fr;
+  }
+
+  /* WhatsApp-style call layouts, mobile only — desktop keeps the even auto-fit grid above.
+     Two people: the other participant fills the screen and your own tile becomes a small
+     floating picture-in-picture box, rather than splitting the screen into two equal flat
+     tiles. Local is always the first tile in the DOM (see the JSX), so it's targeted directly;
+     the other tile is targeted by exclusion so this doesn't care which participant it is. */
+  .vc-video-grid.vc-grid-duo {
+    display: block;
+    position: relative;
+  }
+
+  .vc-grid-duo .vc-tile {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    margin: 0;
+  }
+
+  .vc-grid-duo .vc-tile-local {
+    inset: auto;
+    bottom: 0.85rem;
+    right: 0.85rem;
+    width: 30vw;
+    max-width: 130px;
+    height: auto;
+    aspect-ratio: 3 / 4;
+    z-index: 5;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, 0.55);
+  }
+
+  /* Three people: two side-by-side on top, one spanning the full width underneath — same
+     arrangement WhatsApp's own group call screen uses for exactly three participants. */
+  .vc-video-grid.vc-grid-trio {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1.15fr 1fr;
+    gap: 0.6rem;
+  }
+
+  .vc-grid-trio .vc-tile:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+
+  /* Spotlight / Screen-share responsive overrides on mobile viewports:
+     keep shared screen on top and participants in a compact horizontal strip underneath. */
+  .vc-video-grid.vc-grid-spotlight {
+    display: flex;
+    flex-direction: column-reverse;
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+  }
+
+  .vc-spotlight-main {
+    flex: 1;
+    min-height: 0;
+    width: 100%;
+    height: auto;
+  }
+
+  .vc-spotlight-strip {
+    flex-direction: row;
+    width: 100%;
+    height: 90px;
+    flex: 0 0 90px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    padding-right: 0;
+    padding-bottom: 0.15rem;
+  }
+
+  .vc-spotlight-strip .vc-tile-small {
+    flex: 0 0 128px;
+    width: 128px;
+    height: 80px;
+    aspect-ratio: auto;
+  }
+
+  .vc-call-header {
+    font-size: 0.8rem;
+  }
+
+  .vc-controls-bar {
+    gap: 0.6rem;
+    padding: 0.65rem 0.85rem;
+    margin-bottom: env(safe-area-inset-bottom, 0px);
+  }
+
+  .vc-control-btn {
+    width: 48px;
+    height: 48px;
+    font-size: 1.1rem;
+  }
+
+  /* No spare width to push into on a phone — the panel takes over as a full overlay instead,
+     with a tap-outside-to-close scrim behind it (the desktop push layout doesn't need one). */
+  .vc-side-panel {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 4600;
+    box-shadow: -16px 0 40px rgba(0, 0, 0, 0.4);
+  }
+
+  .vc-side-panel.open {
+    width: min(320px, 88vw);
+  }
+
+  .vc-side-panel-inner {
+    width: min(320px, 88vw);
+  }
+
+  .vc-side-panel-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 4550;
+    background: rgba(0, 0, 0, 0.4);
+  }
+}
+
+/* ---------- Virtual Background Styles ---------- */
+.vc-form-group.vc-bg-group {
+  margin-top: 0.9rem;
+  margin-bottom: 1.15rem;
+}
+
+.vc-bg-picker-circles {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.65rem;
+  margin-top: 0.45rem;
+}
+
+.vc-bg-circle-btn {
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--bg-surface, #12151e);
+  background-size: cover;
+  background-position: center;
+  border: 2px solid var(--border-color, #262b3d);
+  color: var(--text-primary, #f0f3f9);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  position: relative;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+.vc-bg-circle-btn:hover {
+  border-color: var(--accent-blue, #6366f1);
+  transform: scale(1.1);
+}
+
+.vc-bg-circle-btn.selected {
+  border-color: var(--accent-cyan, #38bdf8);
+  box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.35);
+  transform: scale(1.1);
+}
+
+.vc-bg-circle-btn.custom-upload {
+  background: rgba(99, 102, 241, 0.15);
+  border-style: dashed;
+  color: var(--accent-cyan, #38bdf8);
+}
+
+.vc-bg-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: 0.6rem;
+  margin-top: 0.4rem;
+}
+
+.vc-bg-preset-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.35rem;
+  aspect-ratio: 16 / 10;
+  border-radius: 10px;
+  background: var(--bg-surface, #12151e);
+  background-size: cover;
+  background-position: center;
+  border: 2px solid var(--border-color, #262b3d);
+  color: var(--text-primary, #f0f3f9);
+  font-size: 0.72rem;
+  font-weight: 700;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.vc-bg-preset-btn:hover {
+  border-color: var(--accent-blue, #6366f1);
+  transform: translateY(-2px);
+}
+
+.vc-bg-preset-btn.selected {
+  border-color: var(--accent-cyan, #38bdf8);
+  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.4);
+}
+
+.vc-bg-preset-btn.custom-upload {
+  background: rgba(99, 102, 241, 0.12);
+  border-style: dashed;
+}
+
+.vc-bg-preset-label {
+  background: rgba(0, 0, 0, 0.65);
+  padding: 0.15rem 0.4rem;
+  border-radius: 4px;
+  backdrop-filter: blur(4px);
+  width: 90%;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.vc-tile-transparent {
+  background: transparent !important;
+}
+
+.vc-video-transparent video {
+  opacity: 0.85;
+  mix-blend-mode: screen;
+}
