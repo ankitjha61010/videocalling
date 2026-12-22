@@ -356,7 +356,7 @@ function PipCallView({
         </button>
       </div>
 
-      <div className="vc-pip-stage">
+      <div className={`vc-pip-stage ${activeRemote?.isScreenSharing || (showLocalVideo && isScreenSharing) ? 'is-screen' : ''}`}>
         <div className="vc-pip-video" ref={videoElRef} />
         {!showRemoteVideo && !showLocalVideo && (
           <div className="vc-pip-avatar-wrap">
@@ -470,6 +470,7 @@ function VideoCall({ inline = false }) {
   const [activeReminder, setActiveReminder] = useState(null);
   const [pipContainer, setPipContainer] = useState(null);
   const pipWindowRef = useRef(null);
+  const pipOpeningRef = useRef(false);
   const [notificationPermission, setNotificationPermission] = useState(() =>
     typeof window !== 'undefined' && 'Notification' in window ? Notification.permission : 'unsupported'
   );
@@ -798,6 +799,7 @@ function VideoCall({ inline = false }) {
   };
 
   const closePipWindow = useCallback(() => {
+    pipOpeningRef.current = false;
     if (pipWindowRef.current) {
       try {
         pipWindowRef.current.close();
@@ -809,6 +811,7 @@ function VideoCall({ inline = false }) {
 
   const openPipWindow = useCallback(async () => {
     if (!isJoined) return false;
+    if (pipOpeningRef.current) return false;
     if (pipWindowRef.current && !pipWindowRef.current.closed) {
       pipWindowRef.current.focus();
       return true;
@@ -817,6 +820,7 @@ function VideoCall({ inline = false }) {
       return false;
     }
 
+    pipOpeningRef.current = true;
     try {
       const pipWin = await window.documentPictureInPicture.requestWindow({
         width: 340,
@@ -835,8 +839,10 @@ function VideoCall({ inline = false }) {
         .vc-pip-back-btn { display: inline-flex; align-items: center; gap: 4px; background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); color: #f0f3f9; border-radius: 999px; padding: 3px 9px; font-size: 11px; font-weight: 600; cursor: pointer; flex-shrink: 0; }
         .vc-pip-back-btn:hover { background: rgba(255,255,255,0.16); }
         .vc-pip-stage { position: relative; flex: 1; min-height: 0; border-radius: 12px; overflow: hidden; background: radial-gradient(circle at 50% 40%, #171b26, #05070c); border: 1px solid #262b3d; }
+        .vc-pip-stage.is-screen { background: #000; }
         .vc-pip-video { position: absolute; inset: 0; width: 100%; height: 100%; }
         .vc-pip-video video, .vc-pip-video div { width: 100% !important; height: 100% !important; object-fit: cover !important; }
+        .vc-pip-stage.is-screen .vc-pip-video video, .vc-pip-stage.is-screen .vc-pip-video div { object-fit: contain !important; }
         .vc-pip-avatar-wrap { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
         .vc-pip-avatar { width: 56px; height: 56px; border-radius: 50%; background: linear-gradient(135deg, #6366f1, #c084fc); color: #fff; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 800; }
         .vc-pip-label { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: space-between; padding: 18px 10px 6px; background: linear-gradient(0deg, rgba(0,0,0,0.75), transparent); font-size: 12px; font-weight: 600; }
@@ -864,6 +870,8 @@ function VideoCall({ inline = false }) {
       return true;
     } catch {
       return false;
+    } finally {
+      pipOpeningRef.current = false;
     }
   }, [isJoined]);
 
@@ -930,9 +938,36 @@ function VideoCall({ inline = false }) {
   }, [inline, isJoined, channelName, callDurationSec]);
 
   useEffect(() => {
+    if (!inline || !isJoined) return undefined;
+    const mediaSession = typeof navigator !== 'undefined' ? navigator.mediaSession : null;
+    if (!mediaSession) return undefined;
+    try {
+      if ('MediaMetadata' in window) {
+        mediaSession.metadata = new window.MediaMetadata({
+          title: `Meeting #${channelName}`,
+          artist: `${totalParticipants} in meeting`,
+        });
+      }
+      mediaSession.playbackState = 'playing';
+    } catch {}
+    return undefined;
+  }, [inline, isJoined, channelName, totalParticipants]);
+
+  useEffect(() => {
     if (!inline || !isJoined) {
       closePipWindow();
       return undefined;
+    }
+
+    // Register Chrome 120+ Auto-PiP MediaSession action so switching tabs can automatically
+    // pop out the Document Picture-in-Picture window without needing a manual click each time.
+    const mediaSession = typeof navigator !== 'undefined' ? navigator.mediaSession : null;
+    if (mediaSession) {
+      try {
+        mediaSession.setActionHandler('enterpictureinpicture', () => {
+          openPipWindow();
+        });
+      } catch {}
     }
 
     const onVisibilityChange = () => {
@@ -946,13 +981,25 @@ function VideoCall({ inline = false }) {
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () => {
       document.removeEventListener('visibilitychange', onVisibilityChange);
+      if (mediaSession) {
+        try {
+          mediaSession.setActionHandler('enterpictureinpicture', null);
+        } catch {}
+        try {
+          mediaSession.playbackState = 'none';
+        } catch {}
+      }
     };
   }, [inline, isJoined, openPipWindow, closePipWindow]);
 
   // While someone is sharing their screen, give the share the full main area at its real aspect
   // ratio and move all other participants into a vertical right sidebar (horizontal bottom strip on
   // narrow mobile screens), the way Zoom/Meet present a screen share.
-  const screenSharingRemote = remoteParticipants.find((p) => p.isScreenSharing);
+  const screenSharingRemotes = remoteParticipants.filter((p) => p.isScreenSharing);
+  const screenSharingRemote =
+    screenSharingRemotes.length > 1
+      ? [...screenSharingRemotes].sort((a, b) => (b.screenShareStartedAt || 0) - (a.screenShareStartedAt || 0))[0]
+      : screenSharingRemotes[0] || null;
   const isSpotlight = isScreenSharing || !!screenSharingRemote;
   const stripRemoteParticipants = remoteParticipants.filter(
     (user) => Number(user.uid) !== Number(screenSharingRemote?.uid)

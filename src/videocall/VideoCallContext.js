@@ -95,6 +95,7 @@ export function VideoCallProvider({ children }) {
   const localAudioTrackRef = useRef(null);
   const localVideoTrackRef = useRef(null);
   const screenTrackRef = useRef(null);
+  const screenShareStartedAtRef = useRef(0);
   const callManagerRef = useRef(null);
   const vbProcessorRef = useRef(null);
   const localVideoElRef = useRef(null);
@@ -575,6 +576,10 @@ export function VideoCallProvider({ children }) {
         manager.onMessage((data) => {
           if (data.type === 'CHAT_MESSAGE') {
             setChatMessages((prev) => [...prev, data.payload.message]);
+          } else if (data.type === 'SCREEN_SHARE_STARTED' && Number(data.senderId) !== Number(uid)) {
+            if (screenTrackRef.current) {
+              stopScreenShareRef.current();
+            }
           }
         });
         callManagerRef.current = manager;
@@ -798,8 +803,9 @@ export function VideoCallProvider({ children }) {
       }
     }
 
+    screenShareStartedAtRef.current = 0;
     setIsScreenSharing(false);
-    callManagerRef.current?.updatePresence({ isScreenSharing: false });
+    callManagerRef.current?.updatePresence({ isScreenSharing: false, screenShareStartedAt: 0 });
 
     // Re-play local camera after React finishes switching out of spotlight layout.
     setTimeout(() => {
@@ -843,8 +849,14 @@ export function VideoCallProvider({ children }) {
       if (localVideoElRef.current) {
         screenTrack.play(localVideoElRef.current);
       }
+      const startedAt = Date.now();
+      screenShareStartedAtRef.current = startedAt;
       setIsScreenSharing(true);
-      callManagerRef.current?.updatePresence({ isScreenSharing: true });
+      callManagerRef.current?.broadcastMessage('SCREEN_SHARE_STARTED', {
+        uid: localUidRef.current,
+        startedAt,
+      });
+      callManagerRef.current?.updatePresence({ isScreenSharing: true, screenShareStartedAt: startedAt });
     } catch (err) {
       console.warn('[videocall] startScreenShare cancelled or failed', err);
     }
@@ -853,6 +865,21 @@ export function VideoCallProvider({ children }) {
   const toggleScreenShare = useCallback(() => {
     return isScreenSharing ? stopScreenShare() : startScreenShare();
   }, [isScreenSharing, stopScreenShare, startScreenShare]);
+
+  // Fallback takeover guard: if another participant's presence reports a newer screen share
+  // while this client is sharing (e.g. a missed broadcast packet), auto-stop this share.
+  useEffect(() => {
+    if (!isScreenSharing || !screenTrackRef.current) return;
+    const newerRemoteShare = participantsMeta.find(
+      (p) =>
+        Number(p.uid) !== Number(localUid) &&
+        p.isScreenSharing &&
+        (p.screenShareStartedAt || 0) > screenShareStartedAtRef.current
+    );
+    if (newerRemoteShare) {
+      stopScreenShareRef.current();
+    }
+  }, [isScreenSharing, participantsMeta, localUid]);
 
   // Video-tile-ready remote list, with display names resolved from the presence side-channel —
   // falls back to a generic label if that hasn't synced yet (e.g. an instant after they join).
@@ -865,6 +892,7 @@ export function VideoCallProvider({ children }) {
           name: meta?.name || `Guest #${u.uid}`,
           isHost: meta?.isHost || false,
           isScreenSharing: meta?.isScreenSharing || false,
+          screenShareStartedAt: meta?.screenShareStartedAt || 0,
         };
       }),
     [remoteUsers, participantsMeta]
