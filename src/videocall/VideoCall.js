@@ -65,25 +65,37 @@ function formatCallDuration(totalSeconds) {
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
 
-function RemoteTile({ user, isSpeaking, onClick, small }) {
+function RemoteTile({ user, isSpeaking, onClick, small, pipOpen = false }) {
   const videoRef = useRef(null);
 
   useEffect(() => {
     const el = videoRef.current;
     const track = user.videoTrack;
-    if (el && track && user.hasVideo) {
+    if (!el || !track || !user.hasVideo || pipOpen) return undefined;
+
+    const playTrack = () => {
       try {
         track.play(el);
       } catch { }
-    }
-    return () => {
-      if (track) {
-        try {
-          track.stop();
-        } catch { }
+    };
+
+    playTrack();
+    const timer = setTimeout(playTrack, 60);
+    const onVisibilityChange = () => {
+      if (!document.hidden) {
+        playTrack();
       }
     };
-  }, [user.videoTrack, user.hasVideo]);
+    document.addEventListener('visibilitychange', onVisibilityChange);
+
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      try {
+        track.stop();
+      } catch { }
+    };
+  }, [user.videoTrack, user.hasVideo, pipOpen]);
 
   return (
     <div className={`vc-tile ${isSpeaking ? 'vc-tile-speaking' : ''} ${small ? 'vc-tile-small' : ''}`} onClick={onClick}>
@@ -337,11 +349,7 @@ function PipCallView({
       try {
         activeRemote.videoTrack.play(el);
       } catch { }
-      return () => {
-        try {
-          activeRemote.videoTrack.stop();
-        } catch { }
-      };
+      return undefined;
     }
 
     if (showLocalVideo) {
@@ -959,7 +967,7 @@ function VideoCall({ inline = false }) {
         });
       }
       mediaSession.playbackState = 'playing';
-    } catch {}
+    } catch { }
     return undefined;
   }, [inline, isJoined, channelName, totalParticipants]);
 
@@ -977,7 +985,7 @@ function VideoCall({ inline = false }) {
         mediaSession.setActionHandler('enterpictureinpicture', () => {
           openPipWindow();
         });
-      } catch {}
+      } catch { }
     }
 
     const onVisibilityChange = () => {
@@ -994,10 +1002,10 @@ function VideoCall({ inline = false }) {
       if (mediaSession) {
         try {
           mediaSession.setActionHandler('enterpictureinpicture', null);
-        } catch {}
+        } catch { }
         try {
           mediaSession.playbackState = 'none';
-        } catch {}
+        } catch { }
       }
     };
   }, [inline, isJoined, openPipWindow, closePipWindow]);
@@ -1673,15 +1681,6 @@ function VideoCall({ inline = false }) {
                 </div>
               )}
             </div>
-            <button
-              type="button"
-              className={`vc-tb-btn ${virtualBackground?.type !== 'none' ? 'active' : ''}`}
-              onClick={() => setShowSettings(true)}
-              title="Background blur & virtual backgrounds"
-            >
-              <ImageIcon size={16} />
-              <span>Effects</span>
-            </button>
             <button type="button" className="vc-tb-btn" onClick={() => setShowSettings(true)} title="Audio & video settings">
               <SettingsIcon size={16} />
               <span>Settings</span>
@@ -1779,6 +1778,7 @@ function VideoCall({ inline = false }) {
               ) : (
                 <RemoteTile
                   user={screenSharingRemote}
+                  pipOpen={Boolean(pipContainer)}
                   isSpeaking={speakingUid === Number(screenSharingRemote.uid) && screenSharingRemote.hasAudio}
                   onClick={openParticipantsPanel}
                 />
@@ -1807,6 +1807,7 @@ function VideoCall({ inline = false }) {
                     key={user.uid}
                     user={user}
                     small
+                    pipOpen={Boolean(pipContainer)}
                     isSpeaking={speakingUid === Number(user.uid) && user.hasAudio}
                     onClick={openParticipantsPanel}
                   />
@@ -1845,6 +1846,7 @@ function VideoCall({ inline = false }) {
               <RemoteTile
                 key={user.uid}
                 user={user}
+                pipOpen={Boolean(pipContainer)}
                 isSpeaking={speakingUid === Number(user.uid) && user.hasAudio}
                 onClick={openParticipantsPanel}
               />
