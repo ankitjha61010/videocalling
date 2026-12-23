@@ -32,6 +32,8 @@ import {
   BellIcon,
   EditIcon,
   PictureInPictureIcon,
+  HandIcon,
+  SmileIcon,
 } from './icons';
 import {
   loadScheduledMeetings,
@@ -92,6 +94,7 @@ function RemoteTile({ user, isSpeaking, onClick, small }) {
         </div>
       )}
       {user.isHost && <span className="vc-tile-host-badge">HOST</span>}
+      {user.isHandRaised && <span className="vc-tile-hand-badge" title="Hand raised">✋</span>}
       <div className="vc-tile-label">
         {!user.hasAudio && (
           <span className="vc-tile-muted-icon" title="Muted">
@@ -123,6 +126,7 @@ function LocalTile({
   isMicMuted,
   isCameraOff,
   isScreenSharing,
+  isHandRaised = false,
   isSpeaking,
   onClick,
   small,
@@ -155,6 +159,7 @@ function LocalTile({
         </div>
       )}
       {isHost && <span className="vc-tile-host-badge">HOST</span>}
+      {isHandRaised && <span className="vc-tile-hand-badge" title="Hand raised">✋</span>}
       <div className="vc-tile-label">
         {isMicMuted && (
           <span className="vc-tile-muted-icon" title="Muted">
@@ -418,6 +423,10 @@ function VideoCall({ inline = false }) {
     hasMic,
     hasCamera,
     isScreenSharing,
+    isHandRaised,
+    toggleHandRaise,
+    reactions,
+    sendReaction,
     remoteParticipants,
     participantsMeta,
     speakingUid,
@@ -467,6 +476,7 @@ function VideoCall({ inline = false }) {
   const [copiedScheduleId, setCopiedScheduleId] = useState(null);
   const [copiedInviteSummary, setCopiedInviteSummary] = useState(false);
   const [showMeetingSharePopup, setShowMeetingSharePopup] = useState(false);
+  const [showReactionsMenu, setShowReactionsMenu] = useState(false);
   const [activeReminder, setActiveReminder] = useState(null);
   const [pipContainer, setPipContainer] = useState(null);
   const pipWindowRef = useRef(null);
@@ -1583,53 +1593,165 @@ function VideoCall({ inline = false }) {
   return (
     <div className="vc-root vc-in-call">
       <div className="vc-call-main">
-        <div className="vc-call-header">
+        <div className="vc-teams-topbar">
           <div className="vc-call-room-info">
-            <span className="vc-room-code-tag">Meeting #{channelName}</span>
-            {callStartedAt && <span className="vc-call-timer">⏱ {formatCallDuration(callDurationSec)}</span>}
-            <span className="vc-participant-count">● {totalParticipants} in meeting</span>
+            <span className="vc-live-indicator" title="In meeting" />
+            <span className="vc-room-code-tag">#{channelName}</span>
+            {callStartedAt && <span className="vc-call-timer">{formatCallDuration(callDurationSec)}</span>}
           </div>
-          <div className="vc-call-header-actions">
-            <button type="button" className="vc-btn-icon" onClick={copyInviteLink} title="Copy invite link">
-              {copiedLink ? <CheckIcon size={15} /> : <LinkIcon size={15} />}
-            </button>
-            <button
-              type="button"
-              className={`vc-btn-icon ${showParticipants && sidePanelTab === 'participants' ? 'active' : ''}`}
-              onClick={() => openSidePanel('participants')}
-              title="Participants"
-            >
-              <UsersIcon size={15} /> {totalParticipants}
-            </button>
-            <button
-              type="button"
-              className={`vc-btn-icon ${showParticipants && sidePanelTab === 'chat' ? 'active' : ''}`}
-              onClick={() => openSidePanel('chat')}
-              title="Chat"
-            >
-              💬{unreadChatCount > 0 && <span className="vc-chat-badge">{unreadChatCount}</span>}
-            </button>
-            <button type="button" className="vc-btn-icon" onClick={() => setShowSettings(true)} title="Change Virtual Background">
-              <ImageIcon size={15} />
-            </button>
-            <button type="button" className="vc-btn-icon" onClick={() => setShowSettings(true)} title="Audio & video settings">
-              <SettingsIcon size={15} />
-            </button>
+
+          <div className="vc-teams-actions">
             {typeof window !== 'undefined' && 'documentPictureInPicture' in window && (
               <button
                 type="button"
-                className={`vc-btn-icon ${pipContainer ? 'active' : ''}`}
+                className={`vc-tb-btn ${pipContainer ? 'active' : ''}`}
                 onClick={() => (pipContainer ? closePipWindow() : openPipWindow())}
-                title={pipContainer ? 'Close floating PiP window' : 'Pop out floating call window (stays visible across tabs)'}
+                title={pipContainer ? 'Close floating PiP window' : 'Pop out floating call window'}
               >
-                <PictureInPictureIcon size={15} />
+                <PictureInPictureIcon size={16} />
+                <span>Pop out</span>
               </button>
             )}
-            <button type="button" className="vc-btn-icon" onClick={() => setIsMinimized(true)} title="Minimize">
-              <MinimizeIcon size={15} />
+            <button
+              type="button"
+              className={`vc-tb-btn ${showParticipants && sidePanelTab === 'chat' ? 'active' : ''}`}
+              onClick={() => openSidePanel('chat')}
+              title="Chat"
+            >
+              <span className="vc-tb-icon-wrap">
+                💬
+                {unreadChatCount > 0 && <span className="vc-tb-badge">{unreadChatCount}</span>}
+              </span>
+              <span>Chat</span>
+            </button>
+            <button
+              type="button"
+              className={`vc-tb-btn ${showParticipants && sidePanelTab === 'participants' ? 'active' : ''}`}
+              onClick={() => openSidePanel('participants')}
+              title="People"
+            >
+              <span className="vc-tb-icon-wrap">
+                <UsersIcon size={16} />
+                <span className="vc-tb-count">{totalParticipants}</span>
+              </span>
+              <span>People</span>
+            </button>
+            <button
+              type="button"
+              className={`vc-tb-btn ${isHandRaised ? 'active-warm' : ''}`}
+              onClick={toggleHandRaise}
+              title={isHandRaised ? 'Lower hand' : 'Raise hand'}
+            >
+              <HandIcon size={16} />
+              <span>{isHandRaised ? 'Lower' : 'Raise'}</span>
+            </button>
+            <div className="vc-tb-react-wrap">
+              <button
+                type="button"
+                className={`vc-tb-btn ${showReactionsMenu ? 'active' : ''}`}
+                onClick={() => setShowReactionsMenu((v) => !v)}
+                title="Reactions"
+              >
+                <SmileIcon size={16} />
+                <span>React</span>
+              </button>
+              {showReactionsMenu && (
+                <div className="vc-reactions-popover">
+                  {['👍', '❤️', '😂', '👏', '🎉', '🔥'].map((emoji) => (
+                    <button
+                      key={emoji}
+                      type="button"
+                      className="vc-reaction-choice"
+                      onClick={() => {
+                        sendReaction(emoji);
+                        setShowReactionsMenu(false);
+                      }}
+                    >
+                      {emoji}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <button
+              type="button"
+              className={`vc-tb-btn ${virtualBackground?.type !== 'none' ? 'active' : ''}`}
+              onClick={() => setShowSettings(true)}
+              title="Background blur & virtual backgrounds"
+            >
+              <ImageIcon size={16} />
+              <span>Effects</span>
+            </button>
+            <button type="button" className="vc-tb-btn" onClick={() => setShowSettings(true)} title="Audio & video settings">
+              <SettingsIcon size={16} />
+              <span>Settings</span>
+            </button>
+            <button type="button" className="vc-tb-btn" onClick={copyInviteLink} title="Copy invite link">
+              {copiedLink ? <CheckIcon size={16} /> : <LinkIcon size={16} />}
+              <span>{copiedLink ? 'Copied' : 'Invite'}</span>
+            </button>
+            <button type="button" className="vc-tb-btn" onClick={() => setIsMinimized(true)} title="Minimize">
+              <MinimizeIcon size={16} />
+              <span>Mini</span>
+            </button>
+
+            <span className="vc-topbar-divider" />
+
+            <button
+              type="button"
+              className={`vc-tb-btn vc-tb-media ${isCameraOff || !hasCamera ? 'off' : ''}`}
+              onClick={toggleCamera}
+              disabled={!hasCamera}
+              title={!hasCamera ? 'Camera unavailable' : isCameraOff ? 'Turn camera on' : 'Turn camera off'}
+            >
+              {isCameraOff || !hasCamera ? <CameraOffIcon size={16} /> : <CameraIcon size={16} />}
+              <span>Camera</span>
+            </button>
+            <button
+              type="button"
+              className={`vc-tb-btn vc-tb-media ${isMicMuted || !hasMic ? 'off' : ''}`}
+              onClick={toggleMic}
+              disabled={!hasMic}
+              title={!hasMic ? 'Microphone unavailable' : isMicMuted ? 'Unmute mic' : 'Mute mic'}
+            >
+              {isMicMuted || !hasMic ? <MicOffIcon size={16} /> : <MicIcon size={16} />}
+              <span>Mic</span>
+            </button>
+            <button
+              type="button"
+              className={`vc-tb-btn vc-tb-media ${isSpeakerMuted ? 'off' : ''}`}
+              onClick={toggleSpeaker}
+              title={isSpeakerMuted ? 'Turn speaker on' : 'Turn speaker off'}
+            >
+              {isSpeakerMuted ? <SpeakerOffIcon size={16} /> : <SpeakerIcon size={16} />}
+              <span>Speaker</span>
+            </button>
+            <button
+              type="button"
+              className={`vc-tb-btn vc-tb-media ${isScreenSharing ? 'stop-share' : ''}`}
+              onClick={toggleScreenShare}
+              title={isScreenSharing ? 'Stop sharing' : 'Share screen'}
+            >
+              {isScreenSharing ? <XIcon size={16} /> : <ScreenShareIcon size={16} />}
+              <span>{isScreenSharing ? 'Stop' : 'Share'}</span>
+            </button>
+            <button type="button" className="vc-tb-leave-btn" onClick={handleLeave} title="Leave meeting">
+              <PhoneIcon size={15} />
+              <span>Leave</span>
             </button>
           </div>
         </div>
+
+        {reactions.length > 0 && (
+          <div className="vc-reactions-overlay" aria-live="polite">
+            {reactions.map((r) => (
+              <div key={r.id} className="vc-floating-reaction">
+                <span className="vc-floating-emoji">{r.emoji}</span>
+                <span className="vc-floating-sender">{r.senderName}</span>
+              </div>
+            ))}
+          </div>
+        )}
 
         {audioBlocked && (
           <button type="button" className="vc-audio-unlock-banner" onClick={enableAudioPlayback}>
@@ -1675,6 +1797,7 @@ function VideoCall({ inline = false }) {
                     isMicMuted={isMicMuted}
                     isCameraOff={isCameraOff}
                     isScreenSharing={isScreenSharing}
+                    isHandRaised={isHandRaised}
                     isSpeaking={speakingUid === Number(localUid) && !isMicMuted}
                     onClick={openParticipantsPanel}
                   />
@@ -1713,6 +1836,7 @@ function VideoCall({ inline = false }) {
               isMicMuted={isMicMuted}
               isCameraOff={isCameraOff}
               isScreenSharing={isScreenSharing}
+              isHandRaised={isHandRaised}
               isSpeaking={speakingUid === Number(localUid) && !isMicMuted}
               onClick={openParticipantsPanel}
             />

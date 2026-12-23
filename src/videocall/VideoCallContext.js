@@ -77,9 +77,19 @@ async function createLocalTracks(micId, cameraId) {
     audioConfig.microphoneId = micId;
   }
 
+  const videoConfig = {
+    encoderConfig: '720p_2',
+    optimizationMode: 'detail',
+  };
+  if (cameraId) {
+    videoConfig.cameraId = cameraId;
+  }
+
   const [audioResult, videoResult] = await Promise.allSettled([
     AgoraRTC.createMicrophoneAudioTrack(audioConfig),
-    AgoraRTC.createCameraVideoTrack(cameraId ? { cameraId } : undefined),
+    AgoraRTC.createCameraVideoTrack(videoConfig).catch(() =>
+      AgoraRTC.createCameraVideoTrack(cameraId ? { cameraId } : undefined)
+    ),
   ]);
 
   return {
@@ -182,6 +192,8 @@ export function VideoCallProvider({ children }) {
   const [hasMic, setHasMic] = useState(true);
   const [hasCamera, setHasCamera] = useState(true);
   const [isScreenSharing, setIsScreenSharing] = useState(false);
+  const [isHandRaised, setIsHandRaised] = useState(false);
+  const [reactions, setReactions] = useState([]);
   const [remoteUsers, setRemoteUsers] = useState([]);
   const [participantsMeta, setParticipantsMeta] = useState([]);
   const [speakingUid, setSpeakingUid] = useState(null);
@@ -576,6 +588,14 @@ export function VideoCallProvider({ children }) {
         manager.onMessage((data) => {
           if (data.type === 'CHAT_MESSAGE') {
             setChatMessages((prev) => [...prev, data.payload.message]);
+          } else if (data.type === 'REACTION') {
+            const item = data.payload?.reaction;
+            if (item) {
+              setReactions((prev) => [...prev, item]);
+              setTimeout(() => {
+                setReactions((prev) => prev.filter((r) => r.id !== item.id));
+              }, 3000);
+            }
           } else if (data.type === 'SCREEN_SHARE_STARTED' && Number(data.senderId) !== Number(uid)) {
             if (screenTrackRef.current) {
               stopScreenShareRef.current();
@@ -662,6 +682,8 @@ export function VideoCallProvider({ children }) {
     setIsMicMuted(!localAudioTrackRef.current);
     setIsCameraOff(!localVideoTrackRef.current);
     setIsScreenSharing(false);
+    setIsHandRaised(false);
+    setReactions([]);
     setRemoteUsers([]);
     setParticipantsMeta([]);
     setSpeakingUid(null);
@@ -892,6 +914,7 @@ export function VideoCallProvider({ children }) {
           name: meta?.name || `Guest #${u.uid}`,
           isHost: meta?.isHost || false,
           isScreenSharing: meta?.isScreenSharing || false,
+          isHandRaised: meta?.isHandRaised || false,
           screenShareStartedAt: meta?.screenShareStartedAt || 0,
         };
       }),
@@ -942,6 +965,32 @@ export function VideoCallProvider({ children }) {
     setChatMessages((prev) => [...prev, msg]);
   }, []);
 
+  const toggleHandRaise = useCallback(() => {
+    setIsHandRaised((prev) => {
+      const next = !prev;
+      callManagerRef.current?.updatePresence({ isHandRaised: next });
+      return next;
+    });
+  }, []);
+
+  const sendReaction = useCallback(
+    (emoji) => {
+      if (!emoji || !callManagerRef.current) return;
+      const reaction = {
+        id: `react_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        uid: localUidRef.current,
+        senderName: userName,
+        emoji,
+      };
+      callManagerRef.current.broadcastMessage('REACTION', { reaction });
+      setReactions((prev) => [...prev, reaction]);
+      setTimeout(() => {
+        setReactions((prev) => prev.filter((r) => r.id !== reaction.id));
+      }, 3000);
+    },
+    [userName]
+  );
+
   const toggleSpeaker = useCallback(() => {
     setIsSpeakerMuted((prev) => {
       const next = !prev;
@@ -968,6 +1017,10 @@ export function VideoCallProvider({ children }) {
     hasMic,
     hasCamera,
     isScreenSharing,
+    isHandRaised,
+    toggleHandRaise,
+    reactions,
+    sendReaction,
     remoteParticipants,
     participantsMeta,
     speakingUid,
