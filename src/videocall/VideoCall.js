@@ -16,7 +16,6 @@ import {
   UsersIcon,
   SettingsIcon,
   XIcon,
-  MinimizeIcon,
   ExpandIcon,
   ImageIcon,
   SparklesIcon,
@@ -1609,17 +1608,24 @@ function VideoCall({ inline = false }) {
           </div>
 
           <div className="vc-teams-actions">
-            {typeof window !== 'undefined' && 'documentPictureInPicture' in window && (
-              <button
-                type="button"
-                className={`vc-tb-btn ${pipContainer ? 'active' : ''}`}
-                onClick={() => (pipContainer ? closePipWindow() : openPipWindow())}
-                title={pipContainer ? 'Close floating PiP window' : 'Pop out floating call window'}
-              >
-                <PictureInPictureIcon size={16} />
-                <span>Pop out</span>
-              </button>
-            )}
+            <button
+              type="button"
+              className={`vc-tb-btn ${pipContainer ? 'active' : ''}`}
+              onClick={async () => {
+                if (pipContainer) {
+                  closePipWindow();
+                  return;
+                }
+                const opened = await openPipWindow();
+                if (!opened) {
+                  setIsMinimized(true);
+                }
+              }}
+              title={pipContainer ? 'Close floating window' : 'Pop out floating call window'}
+            >
+              <PictureInPictureIcon size={16} />
+              <span>Pop out</span>
+            </button>
             <button
               type="button"
               className={`vc-tb-btn ${showParticipants && sidePanelTab === 'chat' ? 'active' : ''}`}
@@ -1688,10 +1694,6 @@ function VideoCall({ inline = false }) {
             <button type="button" className="vc-tb-btn" onClick={copyInviteLink} title="Copy invite link">
               {copiedLink ? <CheckIcon size={16} /> : <LinkIcon size={16} />}
               <span>{copiedLink ? 'Copied' : 'Invite'}</span>
-            </button>
-            <button type="button" className="vc-tb-btn" onClick={() => setIsMinimized(true)} title="Minimize">
-              <MinimizeIcon size={16} />
-              <span>Mini</span>
             </button>
 
             <span className="vc-topbar-divider" />
