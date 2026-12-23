@@ -78,7 +78,13 @@ async function createLocalTracks(micId, cameraId) {
   }
 
   const videoConfig = {
-    encoderConfig: '720p_2',
+    encoderConfig: {
+      width: 1280,
+      height: 720,
+      frameRate: 30,
+      bitrateMin: 1000,
+      bitrateMax: 2500,
+    },
     optimizationMode: 'detail',
   };
   if (cameraId) {
@@ -411,7 +417,7 @@ export function VideoCallProvider({ children }) {
   const ensureClient = useCallback(() => {
     if (clientRef.current) return clientRef.current;
 
-    const client = AgoraRTC.createClient({ mode: 'rtc', codec: 'vp8' });
+    const client = AgoraRTC.createClient({ mode: 'rtc', codec: 'h264' });
 
     // Fires once, browser-wide, the first time any track's play() is blocked by autoplay policy
     // (overwhelmingly a mobile visitor hearing nothing) — one listener per page load is enough,
@@ -423,6 +429,9 @@ export function VideoCallProvider({ children }) {
       if (!subscribed) return;
 
       if (mediaType === 'video') {
+        try {
+          client.setRemoteVideoStreamType(user.uid, 0);
+        } catch {}
         updateRemoteUser(user.uid, { videoTrack: user.videoTrack, hasVideo: true });
       } else if (mediaType === 'audio') {
         if (user.audioTrack) {
